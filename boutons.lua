@@ -5,7 +5,7 @@ if #args ~= 1 or not mainId or mainId < 0 or mainId % 1 ~= 0 then
 end
 
 local modemSide = "back"
-local buttonSide = "left"
+local buttonSide = "top"
 
 if peripheral.getType(modemSide) ~= "modem" then
     error("Modem introuvable sur la face " .. modemSide, 0)
