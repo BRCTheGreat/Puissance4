@@ -59,3 +59,7 @@ Les messages Rednet ne sont pas authentifiés : ce prototype est destiné à un
 réseau de jeu de confiance. La réception des messages n'est pas garantie ;
 vérifiez les ID, la portée des modems et les neuf programmes si un bouton ne
 répond pas. La grille est remise à zéro au redémarrage du programme principal.
+
+boutons 15
+puissance4 18 20 21 22 19 23 24 17
+
