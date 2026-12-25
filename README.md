@@ -1,5 +1,8 @@
 # Puissance 4 pour CC: Tweaked
 
+La [MEGADEMO](MEGADEMO/README.md) est une animation indépendante pour un mur
+de moniteurs 4 × 3, avec musique sur haut-parleur.
+
 Un prototype pour deux joueurs humains : les pions rouges et jaunes tombent
 dans une grille de 7 colonnes par 6 lignes. La partie s'arrête après une
 victoire ou un match nul. Le bouton reset démarre une nouvelle partie.
