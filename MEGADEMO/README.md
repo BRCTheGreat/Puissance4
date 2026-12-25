@@ -1,18 +1,26 @@
 # MEGADEMO pour CC: Tweaked
 
-Une démo en boucle : étoiles, objets 3D en vector balls, texte défilant
-multicolore et techno générée en direct. Aucun téléchargement audio nécessaire.
+Une démo en boucle inspirée des mégadémos Amiga : plasma, tunnel, rasterbars,
+sol en perspective, objets 3D en vector balls, texte défilant et transitions.
+La bande-son est le morceau `music.mp3`, converti en DFPWM pour CC:Tweaked.
 
 ## Installation
 
 - Un ordinateur CC: Tweaked, un mur rectangulaire de **4 moniteurs avancés
   de large sur 3 de haut**, reliés en un seul écran.
-- Un haut-parleur CC: Tweaked relié à l'ordinateur pour la musique. Sans lui,
-  la démo fonctionne aussi, mais sans son.
+- CC:Tweaked 1.100 ou plus récent et un haut-parleur relié à l'ordinateur
+  pour la musique. Sans haut-parleur, la démo fonctionne aussi, mais sans son.
 - Branchez directement les périphériques ou utilisez des modems filaires et
   des câbles réseau. Un modem sans fil ne permet pas de relier les moniteurs.
-- Copiez `megademo.lua` sur l'ordinateur, par exemple avec `edit` et un
-  copier-coller, puis lancez :
+- Avec l'API HTTP activée sur le serveur, téléchargez et lancez directement
+  la dernière version :
+
+```text
+wget run https://raw.githubusercontent.com/BRCTheGreat/Puissance4/main/MEGADEMO/megademo.lua
+```
+
+Sinon, copiez `megademo.lua` sur l'ordinateur, par exemple avec `edit` et un
+copier-coller, puis lancez :
 
 ```text
 megademo
@@ -26,10 +34,31 @@ plusieurs, indiquez leurs noms (face ou nom de réseau) :
 megademo top speaker_0
 ```
 
+Avec `wget run`, ajoutez ces mêmes noms après l'URL.
+
 L'écran passe à l'échelle 0,5 et doit mesurer au minimum 25 × 14 caractères
-à cette échelle. Les dimensions sont détectées automatiquement ; les trois
-scènes alternent toutes les 15 secondes. Maintenez **Ctrl+T** pour arrêter :
+à cette échelle. Les dimensions sont détectées automatiquement ; les huit
+tableaux alternent toutes les 18 secondes avec des transitions. Maintenez
+**Ctrl+T** pour arrêter :
 l'écran est effacé et ses réglages d'origine sont rétablis.
 
-La musique utilise les instruments intégrés du haut-parleur ; sa cadence et
-la fluidité des animations dépendent des performances du serveur.
+## Musique
+
+Avec un haut-parleur, le programme cherche d'abord `music.dfpwm` dans le
+répertoire courant, puis `MEGADEMO/music.dfpwm` depuis ce répertoire. Sinon,
+il récupère le fichier depuis GitHub avec l'API HTTP et le lit par blocs, sans
+le sauvegarder sur le disque de l'ordinateur. Le fichier doit avoir été publié
+sur la branche `main` pour que ce téléchargement fonctionne. Une erreur est
+affichée si la musique ne peut pas être ouverte ou téléchargée.
+
+Le morceau et les tableaux tournent en boucle indépendamment : leur
+synchronisation et la fluidité dépendent du serveur et du temps de chargement.
+Pour une utilisation hors ligne, copiez le fichier DFPWM à l'un des
+emplacements ci-dessus ; il occupe environ 1,1 Mo, ce qui peut dépasser la
+capacité par défaut d'un ordinateur CC:Tweaked.
+
+Pour reconvertir le MP3 après modification :
+
+```text
+ffmpeg -i music.mp3 -map 0:a:0 -ac 1 -ar 48000 -c:a dfpwm -f dfpwm music.dfpwm
+```

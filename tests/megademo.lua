@@ -1,14 +1,19 @@
 local demo = assert(loadfile("MEGADEMO/megademo.lua"))
-local realOS = os
-local realPrint = print
+local realOS, realPrint = os, print
+local previousDecoder = package.loaded["cc.audio.dfpwm"]
 
 local function simulate(options)
     options = options or {}
     local state = {
         time = 0, scale = 1, background = 32768, foreground = 1,
-        x = 2, y = 3, blink = true, frames = 0, notes = {},
-        scenes = {}, scrollPixels = false, timers = {}, nextTimer = 0,
+        x = 2, y = 3, blink = true, frames = 0,
+        scenes = {}, timers = {}, nextTimer = 0, samples = {},
         width = options.width or 39, height = options.height or 19,
+        available = true, opened = 0, closed = 0, decoders = 0,
+    }
+    local sceneNames = {
+        "INTRO", "PLASMA", "VECTOR CUBE", "HYPER TUNNEL", "COSMIC GLOBE",
+        "COPPER WAVES", "CYBER FLOOR", "TECHNO TORUS",
     }
     local monitor = {}
     function monitor.isColor() return not options.monochrome end
@@ -30,19 +35,30 @@ local function simulate(options)
         assert(not foreground:find("[^0-9a-f]") and not background:find("[^0-9a-f]"))
         if state.y == 1 then
             state.frames = state.frames + 1
-            for _, scene in ipairs({ "VECTOR CUBE", "COSMIC GLOBE", "TECHNO TORUS" }) do
+            for _, scene in ipairs(sceneNames) do
                 if text:find(scene, 1, true) then state.scenes[scene] = true end
             end
+            if text:find("MEGADEMO", 1, true) then state.visibleTitle = true end
         elseif state.y > state.height - 5 and background:find("[^f]") then
             state.scrollPixels = true
         end
+        if state.time > 16.8 and state.time < 18 and background:find("f")
+            and background:find("[^f]") then
+            state.transition = true
+        end
     end
     local speaker = {
-        playNote = function(instrument, volume, pitch)
-            assert(volume >= 0 and volume <= 3 and pitch >= 0 and pitch <= 24)
-            state.notes[instrument] = (state.notes[instrument] or 0) + 1
+        playAudio = function(samples)
+            if not state.available then state.retries = (state.retries or 0) + 1; return false end
+            state.available = false
+            state.samples[#state.samples + 1] = samples
+            state.audioTime = state.time + 0.3
+            state.foreignTime = state.time + 0.1
+            return true
         end,
+        stop = function() state.stopped = true end,
     }
+    if options.oldSpeaker then speaker.playAudio = nil end
     peripheral = {
         find = function(kind)
             if kind == "monitor" and not options.noMonitor then return monitor end
@@ -56,7 +72,74 @@ local function simulate(options)
             if name == "top" then return monitor end
             if name == "speaker_0" then return speaker end
         end,
+        getName = function(device) assert(device == speaker); return "speaker_0" end,
     }
+    local function source()
+        state.opened = state.opened + 1
+        local count = 0
+        return {
+            read = function(size)
+                assert(size == 16 * 1024)
+                count = count + 1
+                if options.emptyMusic or count > 2 then return nil end
+                return "chunk" .. count
+            end,
+            close = function() state.closed = state.closed + 1 end,
+        }
+    end
+    fs = {
+        exists = function(path) return options.localMusic and path == "MEGADEMO/music.dfpwm" end,
+        open = function(path, mode)
+            assert(path == "MEGADEMO/music.dfpwm" and mode == "rb")
+            return source()
+        end,
+    }
+    http = {
+        get = function(url, headers, binary)
+            assert(url:find("music.dfpwm", 1, true) and headers == nil and binary)
+            state.httpCalls = (state.httpCalls or 0) + 1
+            if options.httpError then return nil, "HTTP 404" end
+            return source()
+        end,
+    }
+    package.loaded["cc.audio.dfpwm"] = {
+        make_decoder = function()
+            state.decoders = state.decoders + 1
+            local id = state.decoders
+            return function(chunk) return { chunk = chunk, decoder = id } end
+        end,
+    }
+    local function nextEvent()
+        local nextId, nextTime
+        for id, time in pairs(state.timers) do
+            if not nextTime or time < nextTime then nextId, nextTime = id, time end
+        end
+        local event = "timer"
+        if state.audioTime and (not nextTime or state.audioTime < nextTime) then
+            event, nextTime = "speaker_audio_empty", state.audioTime
+        end
+        if state.foreignTime and (not nextTime or state.foreignTime < nextTime) then
+            event, nextTime = "foreign", state.foreignTime
+        end
+        assert(nextTime)
+        state.time = nextTime
+        if state.time >= (options.duration or 0.8) then return "terminate" end
+        if options.resize and state.time >= 0.3 and not state.resized then
+            state.resized = true
+            state.width, state.height = options.resize[1], options.resize[2]
+            return "monitor_resize", "top"
+        end
+        if event == "speaker_audio_empty" then
+            state.audioTime, state.available = nil, true
+            return event, "speaker_0"
+        elseif event == "foreign" then
+            state.foreignTime = nil
+            return "speaker_audio_empty", "other_speaker"
+        end
+        state.timers[nextId] = nil
+        return "timer", nextId
+    end
+    local inParallel = false
     os = {
         clock = function() return state.time end,
         startTimer = function(delay)
@@ -64,63 +147,93 @@ local function simulate(options)
             state.timers[state.nextTimer] = state.time + delay
             return state.nextTimer
         end,
-        pullEvent = function()
-            local nextId, nextTime
-            for id, time in pairs(state.timers) do
-                if not nextTime or time < nextTime then nextId, nextTime = id, time end
+        pullEvent = function(filter)
+            while true do
+                local event
+                if inParallel then event = { coroutine.yield(filter) } else event = { nextEvent() } end
+                if event[1] == "terminate" then error("Terminated", 0) end
+                if not filter or event[1] == filter then return table.unpack(event) end
             end
-            assert(nextId)
-            state.time = nextTime
-            if options.resize and state.time >= 0.3 and not state.resized then
-                state.resized = true
-                state.width, state.height = options.resize[1], options.resize[2]
-                return "monitor_resize", "top"
+        end,
+    }
+    parallel = {
+        waitForAny = function(...)
+            inParallel = true
+            local threads, filters = {}, {}
+            for i, fn in ipairs({ ... }) do
+                threads[i] = coroutine.create(fn)
+                local ok, filter = coroutine.resume(threads[i])
+                if not ok then error(filter, 0) end
+                filters[i] = filter
             end
-            state.timers[nextId] = nil
-            if state.time >= (options.duration or 0.5) then error("Terminated", 0) end
-            return "timer", nextId
+            while true do
+                local event = { nextEvent() }
+                for i, thread in ipairs(threads) do
+                    if not filters[i] or filters[i] == event[1] or event[1] == "terminate" then
+                        local ok, filter = coroutine.resume(thread, table.unpack(event))
+                        if not ok then error(filter, 0) end
+                        if coroutine.status(thread) == "dead" then return i end
+                        filters[i] = filter
+                    end
+                end
+            end
         end,
     }
     print = function() end
     local ok, err = pcall(demo, table.unpack(options.args or {}))
     os, print = realOS, realPrint
-    return state, ok, err
+    package.loaded["cc.audio.dfpwm"] = previousDecoder
+    return state, ok, err, sceneNames
 end
 
-local state, ok, err = simulate({ duration = 46, args = { "top", "speaker_0" } })
+local state, ok, err, scenes = simulate({ duration = 145, args = { "top", "speaker_0" } })
 assert(ok, tostring(err))
-assert(state.scenes["VECTOR CUBE"] and state.scenes["COSMIC GLOBE"] and state.scenes["TECHNO TORUS"])
-assert(state.frames > 400 and state.scrollPixels)
-for _, instrument in ipairs({ "basedrum", "snare", "hat", "bass", "bit" }) do
-    assert(state.notes[instrument] and state.notes[instrument] > 1)
-end
+for _, scene in ipairs(scenes) do assert(state.scenes[scene], scene) end
+assert(state.frames > 1300 and state.scrollPixels and state.transition)
+assert(state.httpCalls > 1 and state.decoders > 1 and state.retries > 1)
+assert(state.samples[1].chunk == "chunk1" and state.samples[2].chunk == "chunk2")
+assert(state.samples[3].chunk == "chunk1" and state.samples[3].decoder ~= state.samples[1].decoder)
+assert(state.opened == state.closed and state.stopped)
 assert(state.scale == 1 and state.background == 32768 and state.foreground == 1)
 assert(state.x == 2 and state.y == 3 and state.blink and state.cleared)
 
-state, ok, err = simulate({ width = 25, height = 14, noSpeaker = true })
+state, ok, err = simulate({ width = 25, height = 14, noSpeaker = true, duration = 3 })
 assert(ok, tostring(err))
-assert(state.frames > 1 and next(state.notes) == nil and state.scrollPixels)
+assert(state.frames > 1 and state.scrollPixels and not state.httpCalls)
+
+state, ok, err = simulate({ width = 25, height = 14, noSpeaker = true, duration = 145 })
+assert(ok, tostring(err))
+assert(state.frames > 1300 and state.transition)
+
+state, ok, err = simulate({ localMusic = true, duration = 2 })
+assert(ok, tostring(err))
+assert(not state.httpCalls and state.opened == state.closed and state.opened > 1)
+
+state, ok, err = simulate({ httpError = true })
+assert(not ok and tostring(err):find("HTTP 404", 1, true))
+assert(state.scale == 1 and state.cleared and state.stopped)
+state, ok, err = simulate({ emptyMusic = true })
+assert(not ok and tostring(err):find("vide", 1, true))
+assert(state.opened == state.closed and state.stopped)
 
 state, ok, err = simulate({ resize = { 24, 14 } })
 assert(not ok and tostring(err):find("redimensionnement", 1, true))
-assert(state.scale == 1 and state.cleared)
-
+assert(state.scale == 1 and state.cleared and state.opened == state.closed)
 state, ok, err = simulate({ resize = { 25, 14 }, duration = 1 })
 assert(ok, tostring(err))
 assert(state.resized and state.frames > 3 and state.scale == 1)
-
 state, ok, err = simulate({ width = 24 })
 assert(not ok and tostring(err):find("trop petit", 1, true) and state.scale == 1)
-
 state, ok, err = simulate({ blitError = true })
 assert(not ok and tostring(err):find("affichage interrompu", 1, true))
 assert(state.scale == 1 and state.cleared)
-
 state, ok, err = simulate({ args = { "missing" } })
 assert(not ok and tostring(err):find("introuvable", 1, true))
 state, ok, err = simulate({ noMonitor = true })
 assert(not ok and tostring(err):find("Moniteur introuvable", 1, true))
 state, ok, err = simulate({ monochrome = true })
 assert(not ok and tostring(err):find("couleur", 1, true))
+state, ok, err = simulate({ oldSpeaker = true })
+assert(not ok and tostring(err):find("playAudio", 1, true))
 
 print("Tous les tests MEGADEMO ont reussi.")
