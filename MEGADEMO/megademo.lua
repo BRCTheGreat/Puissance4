@@ -39,7 +39,6 @@ local oldBlink = monitor.getCursorBlink()
 local black, white, gray, lightGray = "f", "0", "7", "8"
 local rainbow = { "e", "1", "4", "5", "3", "b", "a", "2" }
 
--- Chaque caractere du moniteur sert de pixel, sauf pour les textes.
 local pixels, letters, inks
 local function resetFrame()
     pixels, letters, inks = {}, {}, {}
@@ -121,15 +120,94 @@ local function drawScroll(time)
     end
 end
 
-local function word(value, y, color)
-    local start = math.floor((width - (#value * 4 - 1)) / 2) + 1
-    for i = 1, #value do
-        local glyph = font[value:sub(i, i)] or font[" "]
-        for row = 1, 5 do
-            for column = 1, 3 do
-                if glyph[row]:sub(column, column) == "1" then
-                    pixel(start + (i - 1) * 4 + column - 1, y + row - 1, color(row, i))
+local canvas, canvasWidth, canvasHeight
+local palette = {
+    ["0"] = { 240, 240, 240 }, ["1"] = { 242, 178, 51 }, ["2"] = { 229, 127, 216 },
+    ["3"] = { 153, 178, 242 }, ["4"] = { 222, 222, 108 }, ["5"] = { 127, 204, 25 },
+    ["6"] = { 242, 178, 204 }, ["7"] = { 76, 76, 76 }, ["8"] = { 153, 153, 153 },
+    ["9"] = { 76, 153, 178 }, ["a"] = { 178, 102, 229 }, ["b"] = { 51, 102, 204 },
+    ["c"] = { 127, 102, 76 }, ["d"] = { 87, 166, 78 }, ["e"] = { 204, 76, 76 },
+    ["f"] = { 17, 17, 17 },
+}
+local colorDistance = {}
+for a, ca in pairs(palette) do
+    colorDistance[a] = {}
+    for b, cb in pairs(palette) do
+        colorDistance[a][b] = (ca[1] - cb[1]) ^ 2 + (ca[2] - cb[2]) ^ 2 + (ca[3] - cb[3]) ^ 2
+    end
+end
+
+local function clearCanvas(sceneHeight)
+    canvasWidth, canvasHeight = width * 2, sceneHeight * 3
+    canvas = {}
+    for y = 1, canvasHeight do
+        local row = {}
+        for x = 1, canvasWidth do row[x] = black end
+        canvas[y] = row
+    end
+end
+
+local function dot(x, y, color)
+    x, y = math.floor(x + 0.5), math.floor(y + 0.5)
+    if x >= 1 and x <= canvasWidth and y >= 1 and y <= canvasHeight then
+        canvas[y][x] = color
+    end
+end
+
+local function line(x1, y1, x2, y2, color)
+    local steps = math.max(math.abs(x2 - x1), math.abs(y2 - y1))
+    if steps < 1 then dot(x1, y1, color); return end
+    for i = 0, math.ceil(steps) do
+        local t = math.min(i / steps, 1)
+        dot(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, color)
+    end
+end
+
+local function disc(cx, cy, radius, color)
+    local r = math.max(1, math.floor(radius + 0.5))
+    for y = -r, r do
+        for x = -r, r do
+            if x * x + y * y <= r * r then
+                dot(cx + x, cy + y, color)
+            end
+        end
+    end
+    dot(cx - r * 0.35, cy - r * 0.35, white)
+end
+
+-- Les caracteres graphiques CC portent 2 x 3 pixels en deux couleurs.
+local function renderCanvas(sceneHeight)
+    for cy = 1, sceneHeight do
+        for cx = 1, width do
+            local x, y = cx * 2 - 1, cy * 3 - 2
+            local samples = {
+                canvas[y][x], canvas[y][x + 1], canvas[y + 1][x],
+                canvas[y + 1][x + 1], canvas[y + 2][x], canvas[y + 2][x + 1],
+            }
+            local counts, first, second = {}, samples[1], nil
+            for i = 1, 6 do counts[samples[i]] = (counts[samples[i]] or 0) + 1 end
+            for i = 1, 6 do
+                local c = samples[i]
+                if counts[c] > counts[first] then first = c end
+            end
+            for i = 1, 6 do
+                local c = samples[i]
+                if c ~= first and (not second or counts[c] > counts[second]) then second = c end
+            end
+            local row = cy + 2
+            if not second then
+                pixels[row][cx] = first
+            else
+                local bits, lastIsSecond = 0, false
+                for i = 1, 6 do
+                    local c = samples[i]
+                    local useSecond = colorDistance[c][second] < colorDistance[c][first]
+                    if i < 6 and useSecond then bits = bits + 2 ^ (i - 1) end
+                    if i == 6 then lastIsSecond = useSecond end
                 end
+                if lastIsSecond then bits, first, second = 31 - bits, second, first end
+                letters[row][cx] = string.char(128 + bits)
+                inks[row][cx], pixels[row][cx] = second, first
             end
         end
     end
@@ -178,17 +256,19 @@ local function createTorus()
     end
 end
 
-local function drawStars(time, sceneHeight)
-    for i = 1, 55 do
-        local x = (i * 73 + i * i * 19) % width + 1
-        local y = (i * 37 + i * i * 11) % sceneHeight + 3
-        local shift = math.floor(time * (1 + i % 3))
-        x = (x + shift - 1) % width + 1
-        pixel(x, y, (i + math.floor(time * 2)) % 5 == 0 and lightGray or gray)
+local function drawStars(time)
+    for i = 1, 100 do
+        local depth = ((i * 37 % 100) / 100 + time * 0.12) % 1 + 0.15
+        local x = ((i * 73 % 101) / 50 - 1) / depth
+        local y = ((i * 47 % 97) / 48 - 1) / depth
+        local px = canvasWidth / 2 + x * canvasWidth * 0.48
+        local py = canvasHeight / 2 + y * canvasHeight * 0.48
+        dot(px, py, depth < 0.4 and white or (depth < 0.75 and lightGray or gray))
+        if depth < 0.35 then dot(px - x * 1.5, py - y * 1.5, gray) end
     end
 end
 
-local function drawObject(time, sceneHeight)
+local function drawObject(time)
     local rotated = {}
     local ay, ax = time * 0.65, time * 0.47
     local cy, sy, cx, sx = math.cos(ay), math.sin(ay), math.cos(ax), math.sin(ax)
@@ -200,100 +280,120 @@ local function drawObject(time, sceneHeight)
         rotated[#rotated + 1] = { x, y, z, point[4] }
     end
     table.sort(rotated, function(a, b) return a[3] > b[3] end)
-    local scale = math.min(width / 4.5, sceneHeight / 2.8)
-    local centerX, centerY = (width + 1) / 2, 3 + (sceneHeight - 1) / 2
+    local scale = math.min(canvasWidth / 4.2, canvasHeight / 2.8)
+    scale = scale * (0.85 + 0.12 * math.sin(time * 0.8))
+    local centerX = (canvasWidth + 1) / 2 + math.sin(time * 0.45) * canvasWidth * 0.08
+    local centerY = (canvasHeight + 1) / 2 + math.cos(time * 0.6) * canvasHeight * 0.06
     for _, point in ipairs(rotated) do
         local perspective = 3 / (3 + point[3])
-        local x = centerX + point[1] * scale * 1.65 * perspective
+        local x = centerX + point[1] * scale * perspective
         local y = centerY + point[2] * scale * perspective
         local color = rainbow[(point[4] + math.floor(time * 2)) % #rainbow + 1]
-        local px, py = math.floor(x + 0.5), math.floor(y + 0.5)
-        if py >= 3 and py <= height - 7 then
-            pixel(px, py, color)
-            if perspective > 1.05 and scale >= 3 then
-                pixel(px + 1, py, color)
-                pixel(px - 1, py, color)
-                if py > 3 then pixel(px, py - 1, color) end
-                if py < height - 7 then pixel(px, py + 1, color) end
-                pixel(px, py, white)
-            end
-        end
+        disc(x, y, math.max(1, scale * 0.14 * perspective), color)
     end
 end
 
-local function drawPlasma(time, sceneHeight)
-    for y = 3, sceneHeight + 2 do
-        for x = 1, width do
-            local wave = math.sin(x * 0.18 + time * 1.2)
-                + math.sin(y * 0.55 - time * 1.5)
-                + math.sin((x + y * 2) * 0.12 + time)
-            pixel(x, y, rainbow[math.floor((wave + 3) * 1.5 + time * 2) % #rainbow + 1])
-        end
-    end
-end
-
-local function drawTunnel(time, sceneHeight)
-    local centerX = (width + 1) / 2 + math.sin(time * 0.5) * width * 0.12
-    local centerY = 3 + (sceneHeight - 1) / 2 + math.cos(time * 0.7)
-    for y = 3, sceneHeight + 2 do
-        for x = 1, width do
-            local dx, dy = (x - centerX) / 1.8, y - centerY
-            local distance = math.sqrt(dx * dx + dy * dy) + 0.8
-            local angle = math.atan2 and math.atan2(dy, dx) or math.atan(dy, dx)
-            local rings = math.floor(13 / distance + time * 3)
-            local spokes = math.floor((angle + math.pi) * 4 / math.pi + time * 0.8)
-            local color = (rings + spokes) % 2 == 0
-                and rainbow[(rings + math.floor(time)) % #rainbow + 1] or "f"
-            pixel(x, y, color)
-        end
-    end
-end
-
-local function drawCopper(time, sceneHeight)
-    for y = 3, sceneHeight + 2 do
-        for x = 1, width do
-            local wave = math.sin(x * 0.16 + time * 1.8)
-                + math.sin(x * 0.07 - time)
-            local stripe = math.floor(y - wave * 1.5 + time * 2)
-            if stripe % 4 ~= 0 then
-                pixel(x, y, rainbow[(math.floor(stripe / 2) + math.floor(time)) % #rainbow + 1])
-            end
-        end
-    end
-end
-
-local function drawFloor(time, sceneHeight)
-    local horizon = 3 + math.floor(sceneHeight * 0.35)
-    for y = 3, sceneHeight + 2 do
-        for x = 1, width do
-            if y < horizon then
-                if (x * 19 + y * 43) % 31 == 0 then pixel(x, y, lightGray) end
-            else
-                local depth = sceneHeight / (y - horizon + 1)
-                local horizontal = math.floor(depth * 2 + time * 3)
-                local vertical = math.floor((x - width / 2) * depth / 7 + math.sin(time * 0.4) * 2)
-                if (horizontal + vertical) % 2 == 0 then
-                    pixel(x, y, rainbow[(horizontal + math.floor(time)) % #rainbow + 1])
+local function drawLogo(time)
+    drawStars(time)
+    local value = math.floor(time / 4) % 2 == 0 and "MEGA" or "DEMO"
+    local scale = math.max(1, math.min(3, math.floor(canvasHeight / 7), math.floor(canvasWidth / 17)))
+    local startX = math.floor((canvasWidth - 15 * scale) / 2)
+    local startY = math.floor((canvasHeight - 5 * scale) / 2)
+    for i = 1, #value do
+        local glyph = font[value:sub(i, i)]
+        for row = 1, 5 do
+            for column = 1, 3 do
+                if glyph[row]:sub(column, column) == "1" then
+                    for sy = 0, scale - 1 do
+                        for sx = 0, scale - 1 do
+                            local x = startX + ((i - 1) * 4 + column - 1) * scale + sx
+                            local y = startY + (row - 1) * scale + sy
+                            dot(x + 1, y + 1, "b")
+                            dot(x, y, rainbow[(row + i + math.floor(time * 3)) % #rainbow + 1])
+                        end
+                    end
                 end
             end
         end
     end
 end
 
+local function drawPlasma(time)
+    local xs, ys = {}, {}
+    for x = 1, canvasWidth do xs[x] = math.sin(x * 0.13 + time * 1.2) end
+    for y = 1, canvasHeight do ys[y] = math.sin(y * 0.23 - time * 1.5) end
+    for y = 1, canvasHeight do
+        for x = 1, canvasWidth do
+            local dx, dy = x - canvasWidth / 2, y - canvasHeight / 2
+            local wave = xs[x] + ys[y] + math.sin(math.sqrt(dx * dx + dy * dy) * 0.17 - time * 2)
+            canvas[y][x] = rainbow[math.floor((wave + 3) * 1.7 + time * 2) % #rainbow + 1]
+        end
+    end
+end
+
+local function drawTunnel(time)
+    local centerX = canvasWidth / 2 + math.sin(time * 0.5) * canvasWidth * 0.12
+    local centerY = canvasHeight / 2 + math.cos(time * 0.7) * canvasHeight * 0.12
+    for y = 1, canvasHeight do
+        for x = 1, canvasWidth do
+            local dx, dy = x - centerX, y - centerY
+            local distance = math.sqrt(dx * dx + dy * dy) + 1
+            local angle = math.atan2 and math.atan2(dy, dx) or math.atan(dy, dx)
+            local rings = math.floor(60 / distance + time * 3)
+            local spokes = math.floor((angle + math.pi) * 6 / math.pi + time * 0.8)
+            canvas[y][x] = (rings + spokes) % 2 == 0
+                and rainbow[(rings + math.floor(time)) % #rainbow + 1] or black
+        end
+    end
+end
+
+local function drawCopper(time)
+    drawStars(time)
+    for band = 1, 5 do
+        for x = 1, canvasWidth do
+            local y = canvasHeight * band / 6 + math.sin(x * 0.09 + time * 1.8 + band) * canvasHeight * 0.13
+                + math.sin(x * 0.04 - time + band) * canvasHeight * 0.08
+            local color = rainbow[(band + math.floor(time)) % #rainbow + 1]
+            for offset = -2, 2 do
+                dot(x, y + offset, offset == -1 and white or color)
+            end
+        end
+    end
+end
+
+local function drawFloor(time)
+    drawStars(time)
+    local horizon = math.floor(canvasHeight * 0.46)
+    local sunX = canvasWidth / 2 + math.sin(time * 0.3) * canvasWidth * 0.15
+    local sunY, radius = horizon - 1, math.max(3, canvasHeight * 0.3)
+    for y = 1, horizon do
+        for x = 1, canvasWidth do
+            if (x - sunX) ^ 2 + (y - sunY) ^ 2 < radius ^ 2 and y % 5 ~= 0 then
+                canvas[y][x] = rainbow[(math.floor(y / 3) + 1) % #rainbow + 1]
+            end
+        end
+    end
+    for y = horizon + 1, canvasHeight do
+        local depth = canvasHeight / (y - horizon)
+        for x = 1, canvasWidth do
+            local across = (x - canvasWidth / 2) * depth / 7 + math.sin(time * 0.4) * 2
+            local forward = depth * 2 + time * 4
+            if across % 1 < 0.12 or forward % 1 < 0.14 then canvas[y][x] = "2"
+            else canvas[y][x] = "b" end
+        end
+    end
+    line(1, horizon, canvasWidth, horizon, "2")
+end
+
 local scenes = {
-    { "INTRO", function(time, h)
-        drawStars(time, h)
-        word("MEGA", 3 + math.floor((h - 5) / 2), function(row, i)
-            return rainbow[(row + i + math.floor(time * 3)) % #rainbow + 1]
-        end)
-    end },
+    { "INTRO", drawLogo },
     { "PLASMA", drawPlasma },
-    { "VECTOR CUBE", function(time, h) drawStars(time, h); drawObject(time, h) end, createCube },
+    { "VECTOR CUBE", function(time) drawStars(time); drawObject(time) end, createCube },
     { "HYPER TUNNEL", drawTunnel },
-    { "COSMIC GLOBE", function(time, h) drawStars(time, h); drawObject(time, h) end, createGlobe },
+    { "COSMIC GLOBE", function(time) drawStars(time); drawObject(time) end, createGlobe },
     { "COPPER WAVES", drawCopper },
     { "CYBER FLOOR", drawFloor },
-    { "TECHNO TORUS", function(time, h) drawStars(time, h); drawObject(time, h) end, createTorus },
+    { "TECHNO TORUS", function(time) drawStars(time); drawObject(time) end, createTorus },
 }
 local currentScene
 local sceneDuration, transitionDuration = 18, 1.2
@@ -318,7 +418,9 @@ local function draw(time)
     end
     resetFrame()
     local sceneHeight = height - 9
-    scenes[sceneIndex][2](time, sceneHeight)
+    clearCanvas(sceneHeight)
+    scenes[sceneIndex][2](time)
+    renderCanvas(sceneHeight)
     for x = 1, width do
         pixel(x, 2, rainbow[(math.floor(x / 4 + time * 4)) % #rainbow + 1])
         pixel(x, height - 6, rainbow[(math.floor(x / 4 - time * 4)) % #rainbow + 1])
@@ -379,7 +481,7 @@ local function playMusic()
             if not chunk or #chunk == 0 then break end
             played = true
             local samples = decode(chunk)
-            while not speaker.playAudio(samples) do
+            while not speaker.playAudio(samples, 3) do
                 repeat
                     local _, name = os.pullEvent("speaker_audio_empty")
                 until name == speakerName

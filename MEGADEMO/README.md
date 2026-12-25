@@ -2,6 +2,8 @@
 
 Une démo en boucle inspirée des mégadémos Amiga : plasma, tunnel, rasterbars,
 sol en perspective, objets 3D en vector balls, texte défilant et transitions.
+Les caractères graphiques du moniteur offrent une résolution de 2 × 3
+sous-pixels par caractère pour les effets.
 La bande-son est le morceau `music.mp3`, converti en DFPWM pour CC:Tweaked.
 
 ## Installation
@@ -53,12 +55,16 @@ affichée si la musique ne peut pas être ouverte ou téléchargée.
 
 Le morceau et les tableaux tournent en boucle indépendamment : leur
 synchronisation et la fluidité dépendent du serveur et du temps de chargement.
+Le haut-parleur utilise le volume maximal (3) et la bande-son a été
+remasterisée plus fort. Le volume perçu dépend aussi du réglage sonore
+Minecraft et de la distance au haut-parleur.
 Pour une utilisation hors ligne, copiez le fichier DFPWM à l'un des
 emplacements ci-dessus ; il occupe environ 1,1 Mo, ce qui peut dépasser la
-capacité par défaut d'un ordinateur CC:Tweaked.
+capacité par défaut d'un ordinateur CC:Tweaked. Un fichier local est toujours
+prioritaire : remplacez-le pour profiter d'une nouvelle version de la musique.
 
 Pour reconvertir le MP3 après modification :
 
 ```text
-ffmpeg -i music.mp3 -map 0:a:0 -ac 1 -ar 48000 -c:a dfpwm -f dfpwm music.dfpwm
+ffmpeg -i music.mp3 -map 0:a:0 -ac 1 -ar 48000 -af "acompressor=threshold=0.1:ratio=3:attack=10:release=120:makeup=5,alimiter=limit=0.95:level=disabled" -c:a dfpwm -f dfpwm music.dfpwm
 ```

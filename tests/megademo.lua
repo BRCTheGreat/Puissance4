@@ -7,7 +7,7 @@ local function simulate(options)
     local state = {
         time = 0, scale = 1, background = 32768, foreground = 1,
         x = 2, y = 3, blink = true, frames = 0,
-        scenes = {}, timers = {}, nextTimer = 0, samples = {},
+        scenes = {}, timers = {}, nextTimer = 0, samples = {}, motion = {}, snapshots = {},
         width = options.width or 39, height = options.height or 19,
         available = true, opened = 0, closed = 0, decoders = 0,
     }
@@ -35,6 +35,7 @@ local function simulate(options)
         assert(not foreground:find("[^0-9a-f]") and not background:find("[^0-9a-f]"))
         if state.y == 1 then
             state.frames = state.frames + 1
+            state.sceneFrame = ""
             for _, scene in ipairs(sceneNames) do
                 if text:find(scene, 1, true) then state.scenes[scene] = true end
             end
@@ -42,13 +43,33 @@ local function simulate(options)
         elseif state.y > state.height - 5 and background:find("[^f]") then
             state.scrollPixels = true
         end
+        if state.y >= 3 and state.y <= state.height - 7 then
+            state.sceneFrame = state.sceneFrame .. text .. foreground .. background
+            for i = 1, #text do
+                local code = text:byte(i)
+                if code >= 129 and code <= 158 and foreground:sub(i, i) ~= background:sub(i, i) then
+                    state.subpixels = true
+                end
+            end
+            if state.y == state.height - 7 then
+                local scene = math.floor(state.time / 18) % #sceneNames + 1
+                local elapsed = state.time % 18
+                if elapsed >= 3 and elapsed < 4 and not state.snapshots[scene] then
+                    state.snapshots[scene] = state.sceneFrame
+                elseif elapsed >= 9 and elapsed < 10 and state.snapshots[scene]
+                    and state.sceneFrame ~= state.snapshots[scene] then
+                    state.motion[scene] = true
+                end
+            end
+        end
         if state.time > 16.8 and state.time < 18 and background:find("f")
             and background:find("[^f]") then
             state.transition = true
         end
     end
     local speaker = {
-        playAudio = function(samples)
+        playAudio = function(samples, volume)
+            assert(volume == 3)
             if not state.available then state.retries = (state.retries or 0) + 1; return false end
             state.available = false
             state.samples[#state.samples + 1] = samples
@@ -190,6 +211,8 @@ local state, ok, err, scenes = simulate({ duration = 145, args = { "top", "speak
 assert(ok, tostring(err))
 for _, scene in ipairs(scenes) do assert(state.scenes[scene], scene) end
 assert(state.frames > 1300 and state.scrollPixels and state.transition)
+assert(state.subpixels)
+for i, scene in ipairs(scenes) do assert(state.motion[i], "scene immobile : " .. scene) end
 assert(state.httpCalls > 1 and state.decoders > 1 and state.retries > 1)
 assert(state.samples[1].chunk == "chunk1" and state.samples[2].chunk == "chunk2")
 assert(state.samples[3].chunk == "chunk1" and state.samples[3].decoder ~= state.samples[1].decoder)
