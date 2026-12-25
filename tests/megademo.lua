@@ -1,5 +1,5 @@
 local demo = assert(loadfile("MEGADEMO/megademo.lua"))
-local realOS, realPrint = os, print
+local realOS, realPrint, realMath = os, print, math
 local previousDecoder = package.loaded["cc.audio.dfpwm"]
 
 local function simulate(options)
@@ -12,9 +12,14 @@ local function simulate(options)
         available = true, opened = 0, closed = 0, decoders = 0,
     }
     local sceneNames = {
-        "INTRO", "PLASMA", "VECTOR CUBE", "HYPER TUNNEL", "COSMIC GLOBE",
+        "INTRO", "PLASMA", "VECTOR CUBE", "STARFIGHTER 3D", "HYPER TUNNEL", "COSMIC GLOBE",
         "COPPER WAVES", "CYBER FLOOR", "TECHNO TORUS",
     }
+    if options.freezeMotion then
+        math = {}
+        for key, value in pairs(realMath) do math[key] = value end
+        math.sin, math.cos = function() return 0 end, function() return 1 end
+    end
     local monitor = {}
     function monitor.isColor() return not options.monochrome end
     function monitor.getTextScale() return state.scale end
@@ -36,6 +41,8 @@ local function simulate(options)
         if state.y == 1 then
             state.frames = state.frames + 1
             state.sceneFrame = ""
+            state.scenePixels = ""
+            state.modelCells = 0
             for _, scene in ipairs(sceneNames) do
                 if text:find(scene, 1, true) then state.scenes[scene] = true end
             end
@@ -43,22 +50,44 @@ local function simulate(options)
         elseif state.y > state.height - 5 and background:find("[^f]") then
             state.scrollPixels = true
         end
-        if state.y >= 3 and state.y <= state.height - 7 then
+        local scene = math.floor(state.time / 18) % #sceneNames + 1
+        local sceneBottom = sceneNames[scene] == "STARFIGHTER 3D" and state.height or state.height - 7
+        if state.y >= 3 and state.y <= sceneBottom then
             state.sceneFrame = state.sceneFrame .. text .. foreground .. background
             for i = 1, #text do
                 local code = text:byte(i)
                 if code >= 129 and code <= 158 and foreground:sub(i, i) ~= background:sub(i, i) then
                     state.subpixels = true
                 end
+                if options.freezeMotion and scene == 3 then
+                    for bit = 0, 5 do
+                        local on = code >= 128 and code <= 159 and bit < 5
+                            and math.floor((code - 128) / 2 ^ bit) % 2 == 1
+                        state.scenePixels = state.scenePixels .. (on and foreground:sub(i, i) or background:sub(i, i))
+                    end
+                end
+                if sceneNames[scene] == "STARFIGHTER 3D" then
+                    local bg, fg = background:sub(i, i), foreground:sub(i, i)
+                    if not bg:find("[f078]") or (code >= 128 and not fg:find("[f078]")) then
+                        state.modelCells = state.modelCells + 1
+                    end
+                end
             end
-            if state.y == state.height - 7 then
-                local scene = math.floor(state.time / 18) % #sceneNames + 1
+            if state.y == sceneBottom then
                 local elapsed = state.time % 18
+                state.maxModelCells = math.max(state.maxModelCells or 0, state.modelCells)
                 if elapsed >= 3 and elapsed < 4 and not state.snapshots[scene] then
                     state.snapshots[scene] = state.sceneFrame
                 elseif elapsed >= 9 and elapsed < 10 and state.snapshots[scene]
                     and state.sceneFrame ~= state.snapshots[scene] then
                     state.motion[scene] = true
+                end
+                if options.freezeMotion and scene == 3 then
+                    if elapsed >= 3 and elapsed < 3.2 and not state.firstColors then
+                        state.firstColors = state.scenePixels
+                    elseif elapsed >= 4.3 and elapsed < 4.5 and not state.secondColors then
+                        state.secondColors = state.scenePixels
+                    end
                 end
             end
         end
@@ -202,15 +231,15 @@ local function simulate(options)
     }
     print = function() end
     local ok, err = pcall(demo, table.unpack(options.args or {}))
-    os, print = realOS, realPrint
+    os, print, math = realOS, realPrint, realMath
     package.loaded["cc.audio.dfpwm"] = previousDecoder
     return state, ok, err, sceneNames
 end
 
-local state, ok, err, scenes = simulate({ duration = 145, args = { "top", "speaker_0" } })
+local state, ok, err, scenes = simulate({ duration = 163, args = { "top", "speaker_0" } })
 assert(ok, tostring(err))
 for _, scene in ipairs(scenes) do assert(state.scenes[scene], scene) end
-assert(state.frames > 1300 and state.scrollPixels and state.transition)
+assert(state.frames > 1500 and state.scrollPixels and state.transition and state.maxModelCells > 50)
 assert(state.subpixels)
 for i, scene in ipairs(scenes) do assert(state.motion[i], "scene immobile : " .. scene) end
 assert(state.httpCalls > 1 and state.decoders > 1 and state.retries > 1)
@@ -224,9 +253,22 @@ state, ok, err = simulate({ width = 25, height = 14, noSpeaker = true, duration 
 assert(ok, tostring(err))
 assert(state.frames > 1 and state.scrollPixels and not state.httpCalls)
 
-state, ok, err = simulate({ width = 25, height = 14, noSpeaker = true, duration = 145 })
+state, ok, err = simulate({ width = 25, height = 14, noSpeaker = true, duration = 163 })
 assert(ok, tostring(err))
-assert(state.frames > 1300 and state.transition)
+assert(state.frames > 1500 and state.transition and state.maxModelCells > 15)
+
+state, ok, err = simulate({ noSpeaker = true, duration = 42, freezeMotion = true })
+assert(ok, tostring(err))
+assert(state.firstColors and state.secondColors)
+local colored, stable = 0, 0
+for i = 1, #state.firstColors do
+    local color = state.firstColors:sub(i, i)
+    if not color:find("[f078]") then
+        colored = colored + 1
+        if color == state.secondColors:sub(i, i) then stable = stable + 1 end
+    end
+end
+assert(colored > 20 and stable / colored > 0.85, "couleurs des vector balls instables")
 
 state, ok, err = simulate({ localMusic = true, duration = 2 })
 assert(ok, tostring(err))

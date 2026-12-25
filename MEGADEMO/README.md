@@ -1,7 +1,9 @@
 # MEGADEMO pour CC: Tweaked
 
 Une démo en boucle inspirée des mégadémos Amiga : plasma, tunnel, rasterbars,
-sol en perspective, objets 3D en vector balls, texte défilant et transitions.
+sol en perspective, objets 3D en vector balls, vaisseau polygonal en plein
+écran, texte défilant et transitions. Les objets et effets gardent des
+palettes stables pendant leurs animations.
 Les caractères graphiques du moniteur offrent une résolution de 2 × 3
 sous-pixels par caractère pour les effets.
 La bande-son est le morceau `music.mp3`, converti en DFPWM pour CC:Tweaked.
@@ -39,7 +41,7 @@ megademo top speaker_0
 Avec `wget run`, ajoutez ces mêmes noms après l'URL.
 
 L'écran passe à l'échelle 0,5 et doit mesurer au minimum 25 × 14 caractères
-à cette échelle. Les dimensions sont détectées automatiquement ; les huit
+à cette échelle. Les dimensions sont détectées automatiquement ; les neuf
 tableaux alternent toutes les 18 secondes avec des transitions. Maintenez
 **Ctrl+T** pour arrêter :
 l'écran est effacé et ses réglages d'origine sont rétablis.

@@ -113,7 +113,7 @@ local function drawScroll(time)
         if column <= 3 then
             for row = 1, 5 do
                 if glyph[row]:sub(column, column) == "1" then
-                    pixel(x, height - 5 + row, rainbow[(row + math.floor(time * 3)) % #rainbow + 1])
+                    pixel(x, height - 5 + row, rainbow[row])
                 end
             end
         end
@@ -288,7 +288,7 @@ local function drawObject(time)
         local perspective = 3 / (3 + point[3])
         local x = centerX + point[1] * scale * perspective
         local y = centerY + point[2] * scale * perspective
-        local color = rainbow[(point[4] + math.floor(time * 2)) % #rainbow + 1]
+        local color = rainbow[point[4]]
         disc(x, y, math.max(1, scale * 0.14 * perspective), color)
     end
 end
@@ -309,7 +309,7 @@ local function drawLogo(time)
                             local x = startX + ((i - 1) * 4 + column - 1) * scale + sx
                             local y = startY + (row - 1) * scale + sy
                             dot(x + 1, y + 1, "b")
-                            dot(x, y, rainbow[(row + i + math.floor(time * 3)) % #rainbow + 1])
+                            dot(x, y, rainbow[(row + i) % #rainbow + 1])
                         end
                     end
                 end
@@ -319,6 +319,7 @@ local function drawLogo(time)
 end
 
 local function drawPlasma(time)
+    local plasmaColors = { "b", "b", "9", "3", "0", "3", "9" }
     local xs, ys = {}, {}
     for x = 1, canvasWidth do xs[x] = math.sin(x * 0.13 + time * 1.2) end
     for y = 1, canvasHeight do ys[y] = math.sin(y * 0.23 - time * 1.5) end
@@ -326,7 +327,7 @@ local function drawPlasma(time)
         for x = 1, canvasWidth do
             local dx, dy = x - canvasWidth / 2, y - canvasHeight / 2
             local wave = xs[x] + ys[y] + math.sin(math.sqrt(dx * dx + dy * dy) * 0.17 - time * 2)
-            canvas[y][x] = rainbow[math.floor((wave + 3) * 1.7 + time * 2) % #rainbow + 1]
+            canvas[y][x] = plasmaColors[math.min(#plasmaColors, math.floor(wave + 3) + 1)]
         end
     end
 end
@@ -341,8 +342,7 @@ local function drawTunnel(time)
             local angle = math.atan2 and math.atan2(dy, dx) or math.atan(dy, dx)
             local rings = math.floor(60 / distance + time * 3)
             local spokes = math.floor((angle + math.pi) * 6 / math.pi + time * 0.8)
-            canvas[y][x] = (rings + spokes) % 2 == 0
-                and rainbow[(rings + math.floor(time)) % #rainbow + 1] or black
+            canvas[y][x] = (rings + spokes) % 2 == 0 and "9" or "b"
         end
     end
 end
@@ -353,7 +353,7 @@ local function drawCopper(time)
         for x = 1, canvasWidth do
             local y = canvasHeight * band / 6 + math.sin(x * 0.09 + time * 1.8 + band) * canvasHeight * 0.13
                 + math.sin(x * 0.04 - time + band) * canvasHeight * 0.08
-            local color = rainbow[(band + math.floor(time)) % #rainbow + 1]
+            local color = rainbow[band]
             for offset = -2, 2 do
                 dot(x, y + offset, offset == -1 and white or color)
             end
@@ -385,10 +385,91 @@ local function drawFloor(time)
     line(1, horizon, canvasWidth, horizon, "2")
 end
 
+-- Coordonnees du vaisseau : x transversal, y vertical, z du nez vers l'arriere.
+local shipVertices = {
+    { 0, 0, -2.25 }, { 0, -0.32, -0.65 }, { -0.48, 0, -0.5 },
+    { 0.48, 0, -0.5 }, { 0, 0.28, -0.65 }, { -0.5, 0, 1.25 },
+    { 0.5, 0, 1.25 }, { 0, -0.3, 1.2 }, { 0, 0.28, 1.2 },
+    { -2.15, 0.03, 1.05 }, { -1.65, 0.03, 1.65 }, { 2.15, 0.03, 1.05 },
+    { 1.65, 0.03, 1.65 }, { 0, -0.56, 0 }, { -0.28, -0.16, -0.45 },
+    { 0.28, -0.16, -0.45 }, { -0.28, -0.16, 0.65 }, { 0.28, -0.16, 0.65 },
+    { 0, -1.05, 1.35 }, { 0, -0.26, 0.2 }, { 0, -0.26, 1.65 },
+    { -0.8, -0.08, 0.7 }, { 0.8, -0.08, 0.7 },
+    { -0.35, -0.08, 1.27 }, { -0.12, -0.08, 1.27 }, { -0.24, 0.13, 1.27 },
+    { 0.12, -0.08, 1.27 }, { 0.35, -0.08, 1.27 }, { 0.24, 0.13, 1.27 },
+}
+local shipFaces = {
+    { 1, 2, 3, "0" }, { 1, 4, 2, "8" }, { 1, 3, 5, "8" }, { 1, 5, 4, "7" },
+    { 2, 6, 3, "0" }, { 2, 8, 6, "8" }, { 2, 4, 7, "8" }, { 2, 7, 8, "0" },
+    { 3, 6, 9, "7" }, { 3, 9, 5, "8" }, { 4, 5, 9, "7" }, { 4, 9, 7, "8" },
+    { 6, 8, 9, "7" }, { 7, 9, 8, "7" },
+    { 3, 10, 22, "3" }, { 3, 22, 6, "0" }, { 10, 11, 22, "b" }, { 11, 6, 22, "9" },
+    { 4, 23, 12, "3" }, { 4, 7, 23, "0" }, { 12, 23, 13, "b" }, { 13, 23, 7, "9" },
+    { 14, 15, 16, "9" }, { 14, 17, 15, "3" }, { 14, 16, 18, "b" },
+    { 14, 18, 17, "9" }, { 17, 18, 16, "b" }, { 17, 16, 15, "9" },
+    { 19, 20, 21, "e" },
+    { 24, 25, 26, "1" }, { 27, 28, 29, "1" },
+}
+
+local function drawShip(time)
+    drawStars(time)
+    local yaw, pitch, roll = time * 0.3, -0.35 + math.sin(time * 0.4) * 0.2, math.sin(time * 0.3) * 0.15
+    local cy, sy = math.cos(yaw), math.sin(yaw)
+    local cp, sp, cr, sr = math.cos(pitch), math.sin(pitch), math.cos(roll), math.sin(roll)
+    local vertices = {}
+    local minX, maxX, minY, maxY
+    for i, vertex in ipairs(shipVertices) do
+        local x = vertex[1] * cy - vertex[3] * sy
+        local z = vertex[1] * sy + vertex[3] * cy
+        local y = vertex[2] * cp - z * sp
+        z = vertex[2] * sp + z * cp
+        x, y = x * cr - y * sr, x * sr + y * cr
+        local inverse = 1 / (6 + z)
+        local px, py = x * inverse, y * inverse
+        vertices[i] = { px, py, inverse }
+        minX, maxX = math.min(minX or px, px), math.max(maxX or px, px)
+        minY, maxY = math.min(minY or py, py), math.max(maxY or py, py)
+    end
+    local scale = math.min((canvasWidth - 4) / (maxX - minX), (canvasHeight - 4) / (maxY - minY))
+    for _, vertex in ipairs(vertices) do
+        vertex[1] = (vertex[1] - (minX + maxX) / 2) * scale + (canvasWidth + 1) / 2
+        vertex[2] = (vertex[2] - (minY + maxY) / 2) * scale + (canvasHeight + 1) / 2
+    end
+
+    local depth = {}
+    for y = 1, canvasHeight do depth[y] = {} end
+    for _, face in ipairs(shipFaces) do
+        local a, b, c = vertices[face[1]], vertices[face[2]], vertices[face[3]]
+        local area = (b[2] - c[2]) * (a[1] - c[1]) + (c[1] - b[1]) * (a[2] - c[2])
+        if math.abs(area) > 0.0001 then
+            local left = math.max(1, math.floor(math.min(a[1], b[1], c[1])))
+            local right = math.min(canvasWidth, math.ceil(math.max(a[1], b[1], c[1])))
+            local top = math.max(1, math.floor(math.min(a[2], b[2], c[2])))
+            local bottom = math.min(canvasHeight, math.ceil(math.max(a[2], b[2], c[2])))
+            for y = top, bottom do
+                for x = left, right do
+                    local wa = ((b[2] - c[2]) * (x - c[1]) + (c[1] - b[1]) * (y - c[2])) / area
+                    local wb = ((c[2] - a[2]) * (x - c[1]) + (a[1] - c[1]) * (y - c[2])) / area
+                    local wc = 1 - wa - wb
+                    if wa >= 0 and wb >= 0 and wc >= 0 then
+                        -- En perspective, le plus grand inverse de profondeur est le plus proche.
+                        local inverse = wa * a[3] + wb * b[3] + wc * c[3]
+                        if inverse > (depth[y][x] or 0) then
+                            depth[y][x] = inverse
+                            canvas[y][x] = face[4]
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
 local scenes = {
     { "INTRO", drawLogo },
     { "PLASMA", drawPlasma },
     { "VECTOR CUBE", function(time) drawStars(time); drawObject(time) end, createCube },
+    { "STARFIGHTER 3D", drawShip, nil, true },
     { "HYPER TUNNEL", drawTunnel },
     { "COSMIC GLOBE", function(time) drawStars(time); drawObject(time) end, createGlobe },
     { "COPPER WAVES", drawCopper },
@@ -417,17 +498,18 @@ local function draw(time)
         currentScene = sceneIndex
     end
     resetFrame()
-    local sceneHeight = height - 9
+    local fullScreen = scenes[sceneIndex][4]
+    local sceneHeight = fullScreen and height - 2 or height - 9
     clearCanvas(sceneHeight)
     scenes[sceneIndex][2](time)
     renderCanvas(sceneHeight)
     for x = 1, width do
-        pixel(x, 2, rainbow[(math.floor(x / 4 + time * 4)) % #rainbow + 1])
-        pixel(x, height - 6, rainbow[(math.floor(x / 4 - time * 4)) % #rainbow + 1])
+        pixel(x, 2, rainbow[math.floor(x / 4) % #rainbow + 1])
+        if not fullScreen then pixel(x, height - 6, rainbow[math.floor(x / 4) % #rainbow + 1]) end
     end
     local title = " MEGADEMO  /  " .. scenes[sceneIndex][1] .. " "
     text(math.max(1, math.floor((width - #title) / 2) + 1), 1, title, white)
-    drawScroll(time)
+    if not fullScreen then drawScroll(time) end
     if sceneTime < transitionDuration then
         transition(sceneTime / transitionDuration)
     elseif sceneTime > sceneDuration - transitionDuration then
