@@ -101,24 +101,7 @@ local font = {
 }
 local scroll = "   WELCOME TO THE MEGADEMO !   VECTOR BALLS - STARS - TECHNO BEATS !   " ..
     "GREETINGS FROM CC TWEAKED !   KEEP THE PIXELS DANCING ...   "
-local scrollWidth = #scroll * 4
-
-local function drawScroll(time)
-    local offset = math.floor(time * 10) % scrollWidth
-    for x = 1, width do
-        local position = (x + offset - 1) % scrollWidth
-        local character = scroll:sub(math.floor(position / 4) + 1, math.floor(position / 4) + 1)
-        local column = position % 4 + 1
-        local glyph = font[character] or font[" "]
-        if column <= 3 then
-            for row = 1, 5 do
-                if glyph[row]:sub(column, column) == "1" then
-                    pixel(x, height - 5 + row, rainbow[row])
-                end
-            end
-        end
-    end
-end
+local scrollWidth = #scroll * 8
 
 local canvas, canvasWidth, canvasHeight
 local palette = {
@@ -176,7 +159,8 @@ local function disc(cx, cy, radius, color)
 end
 
 -- Les caracteres graphiques CC portent 2 x 3 pixels en deux couleurs.
-local function renderCanvas(sceneHeight)
+local function renderCanvas(sceneHeight, firstRow)
+    firstRow = firstRow or 3
     for cy = 1, sceneHeight do
         for cx = 1, width do
             local x, y = cx * 2 - 1, cy * 3 - 2
@@ -194,7 +178,7 @@ local function renderCanvas(sceneHeight)
                 local c = samples[i]
                 if c ~= first and (not second or counts[c] > counts[second]) then second = c end
             end
-            local row = cy + 2
+            local row = firstRow + cy - 1
             if not second then
                 pixels[row][cx] = first
             else
@@ -210,6 +194,39 @@ local function renderCanvas(sceneHeight)
                 inks[row][cx], pixels[row][cx] = second, first
             end
         end
+    end
+end
+
+local function drawScroll(time)
+    clearCanvas(5)
+    local offset = math.floor(time * 20) % scrollWidth
+    for x = 1, canvasWidth do
+        local position = (x + offset - 1) % scrollWidth
+        local index = math.floor(position / 8) + 1
+        local column = math.floor(position % 8 / 2) + 1
+        local glyph = font[scroll:sub(index, index)] or font[" "]
+        if column <= 3 then
+            local top = 3 + math.floor(math.sin(x * 0.085 - time * 1.6) * 1.5 + 0.5)
+            for row = 1, 5 do
+                if glyph[row]:sub(column, column) == "1" then
+                    dot(x, top + (row - 1) * 2, "4")
+                    dot(x, top + (row - 1) * 2 + 1, "4")
+                end
+            end
+        end
+    end
+    for y = height - 4, height do
+        for x = 1, width do
+            pixels[y][x], letters[y][x], inks[y][x] = black, " ", white
+        end
+    end
+    renderCanvas(5, height - 4)
+end
+
+local function flushScroll()
+    for y = height - 4, height do
+        monitor.setCursorPos(1, y)
+        monitor.blit(table.concat(letters[y]), table.concat(inks[y]), table.concat(pixels[y]))
     end
 end
 
@@ -349,40 +366,173 @@ end
 
 local function drawCopper(time)
     drawStars(time)
-    for band = 1, 5 do
-        for x = 1, canvasWidth do
-            local y = canvasHeight * band / 6 + math.sin(x * 0.09 + time * 1.8 + band) * canvasHeight * 0.13
-                + math.sin(x * 0.04 - time + band) * canvasHeight * 0.08
-            local color = rainbow[band]
-            for offset = -2, 2 do
-                dot(x, y + offset, offset == -1 and white or color)
+    local ramps = {
+        { "b", "9", "3", "0", "3", "9", "b" },
+        { "e", "1", "4", "0", "4", "1", "e" },
+        { "a", "2", "6", "0", "6", "2", "a" },
+    }
+    for band, ramp in ipairs(ramps) do
+        local center = canvasHeight * band / 4 + math.sin(time * 0.9 + band * 1.7) * canvasHeight * 0.1
+        for offset = -3, 3 do
+            local y = math.floor(center + offset + 0.5)
+            if y >= 1 and y <= canvasHeight then
+                for x = 1, canvasWidth do canvas[y][x] = ramp[offset + 4] end
             end
         end
     end
 end
 
-local function drawFloor(time)
-    drawStars(time)
-    local horizon = math.floor(canvasHeight * 0.46)
-    local sunX = canvasWidth / 2 + math.sin(time * 0.3) * canvasWidth * 0.15
-    local sunY, radius = horizon - 1, math.max(3, canvasHeight * 0.3)
-    for y = 1, horizon do
+local function drawRotozoom(time)
+    local angle = time * 0.32
+    local zoom = 0.55 + 0.2 * math.sin(time * 0.7)
+    local c, s = math.cos(angle) * zoom, math.sin(angle) * zoom
+    for y = 1, canvasHeight do
         for x = 1, canvasWidth do
-            if (x - sunX) ^ 2 + (y - sunY) ^ 2 < radius ^ 2 and y % 5 ~= 0 then
-                canvas[y][x] = rainbow[(math.floor(y / 3) + 1) % #rainbow + 1]
+            local dx, dy = x - canvasWidth / 2, y - canvasHeight / 2
+            local u = math.floor(dx * c - dy * s + time * 2)
+            local v = math.floor(dx * s + dy * c)
+            local tileX, tileY = math.floor(u / 8), math.floor(v / 8)
+            local localX, localY = u % 8, v % 8
+            if localX == 0 or localY == 0 then
+                canvas[y][x] = "0"
+            elseif math.abs(localX - 4) + math.abs(localY - 4) < 3 then
+                canvas[y][x] = "4"
+            else
+                canvas[y][x] = (tileX + tileY) % 2 == 0 and "9" or "b"
             end
         end
     end
-    for y = horizon + 1, canvasHeight do
-        local depth = canvasHeight / (y - horizon)
+end
+
+local function drawShadebobs(time)
+    local bobs = {}
+    local radius = math.max(3, math.min(canvasWidth, canvasHeight) * 0.28)
+    for i = 1, 7 do
+        bobs[i] = {
+            canvasWidth / 2 + math.sin(time * (0.36 + i * 0.06) + i * 2) * canvasWidth * 0.35,
+            canvasHeight / 2 + math.cos(time * (0.51 + i * 0.04) + i * 1.7) * canvasHeight * 0.34,
+        }
+    end
+    local ramp = { "f", "b", "a", "2", "6", "0" }
+    for y = 1, canvasHeight do
         for x = 1, canvasWidth do
-            local across = (x - canvasWidth / 2) * depth / 7 + math.sin(time * 0.4) * 2
-            local forward = depth * 2 + time * 4
-            if across % 1 < 0.12 or forward % 1 < 0.14 then canvas[y][x] = "2"
-            else canvas[y][x] = "b" end
+            local value = 0
+            for _, bob in ipairs(bobs) do
+                local dx, dy = x - bob[1], y - bob[2]
+                local glow = math.max(0, 1 - (dx * dx + dy * dy) / (radius * radius))
+                value = value + glow * glow
+            end
+            canvas[y][x] = ramp[math.min(#ramp, math.floor(value * 3) + 1)]
         end
     end
-    line(1, horizon, canvasWidth, horizon, "2")
+end
+
+local fire
+local function resetFire()
+    fire = nil
+end
+
+local function drawFire(time)
+    if not fire or #fire ~= canvasHeight or #fire[1] ~= canvasWidth then
+        fire = {}
+        for y = 1, canvasHeight do
+            fire[y] = {}
+            for x = 1, canvasWidth do fire[y][x] = 0 end
+        end
+    end
+    for x = 1, canvasWidth do
+        local fuel = 0.65 + 0.3 * math.sin(x * 0.29 + time * 5) * math.sin(x * 0.13 - time * 3)
+        fire[canvasHeight][x], fire[canvasHeight - 1][x] = fuel, fuel
+    end
+    local ramp = { "f", "7", "e", "1", "4", "0" }
+    for y = 1, canvasHeight - 2 do
+        for x = 1, canvasWidth do
+            local left, right = math.max(1, x - 1), math.min(canvasWidth, x + 1)
+            local value = (fire[y + 1][left] + fire[y + 1][x] + fire[y + 1][right] + fire[y + 2][x]) / 4
+            fire[y][x] = math.max(0, value - 0.022)
+        end
+    end
+    for y = 1, canvasHeight do
+        for x = 1, canvasWidth do
+            canvas[y][x] = ramp[math.min(#ramp, math.floor(fire[y][x] * #ramp) + 1)]
+        end
+    end
+end
+
+local function drawExplosion(time)
+    drawStars(time)
+    local cx, cy = canvasWidth / 2, canvasHeight / 2
+    for i = 1, 160 do
+        local age = (time * 0.22 + math.floor(i / 40) * 0.25) % 1
+        local angle = i * 2.399963
+        local speed = 0.3 + (i * 37 % 100) / 100
+        local dx, dy = math.cos(angle) * speed * canvasWidth * 0.65,
+            math.sin(angle) * speed * canvasHeight * 0.65
+        local x, y = cx + dx * age, cy + dy * age
+        local color = ({ "4", "1", "3", "0" })[i % 4 + 1]
+        dot(x - dx * 0.025, y - dy * 0.025, gray)
+        dot(x, y, color)
+    end
+end
+
+local function drawGlenz(time)
+    drawStars(time)
+    local points3d = {
+        { -1, -1, -1 }, { 1, -1, -1 }, { 1, 1, -1 }, { -1, 1, -1 },
+        { -1, -1, 1 }, { 1, -1, 1 }, { 1, 1, 1 }, { -1, 1, 1 },
+    }
+    local faces = {
+        { 1, 2, 3, 4 }, { 5, 6, 7, 8 }, { 1, 2, 6, 5 },
+        { 2, 3, 7, 6 }, { 3, 4, 8, 7 }, { 4, 1, 5, 8 },
+    }
+    local vertices, coverage = {}, {}
+    local cy, sy, cx, sx = math.cos(time * 0.5), math.sin(time * 0.5),
+        math.cos(time * 0.35), math.sin(time * 0.35)
+    local scale = math.min(canvasWidth, canvasHeight) * 0.33
+    for i, p in ipairs(points3d) do
+        local x, z = p[1] * cy - p[3] * sy, p[1] * sy + p[3] * cy
+        local y = p[2] * cx - z * sx
+        z = p[2] * sx + z * cx
+        local perspective = 4 / (4 + z)
+        vertices[i] = { canvasWidth / 2 + x * scale * perspective, canvasHeight / 2 + y * scale * perspective }
+    end
+    for y = 1, canvasHeight do coverage[y] = {} end
+    local faceGroups = { 1, 1, 2, 4, 2, 4 }
+    for faceIndex, face in ipairs(faces) do
+        local minX, maxX, minY, maxY = canvasWidth, 1, canvasHeight, 1
+        for _, index in ipairs(face) do
+            local point = vertices[index]
+            minX, maxX = math.min(minX, point[1]), math.max(maxX, point[1])
+            minY, maxY = math.min(minY, point[2]), math.max(maxY, point[2])
+        end
+        for y = math.max(1, math.floor(minY)), math.min(canvasHeight, math.ceil(maxY)) do
+            for x = math.max(1, math.floor(minX)), math.min(canvasWidth, math.ceil(maxX)) do
+                local positive, negative = false, false
+                for edge = 1, 4 do
+                    local a, b = vertices[face[edge]], vertices[face[edge % 4 + 1]]
+                    local cross = (x - a[1]) * (b[2] - a[2]) - (y - a[2]) * (b[1] - a[1])
+                    if cross > 0 then positive = true elseif cross < 0 then negative = true end
+                end
+                if not (positive and negative) then
+                    local mask, group = coverage[y][x] or 0, faceGroups[faceIndex]
+                    if math.floor(mask / group) % 2 == 0 then coverage[y][x] = mask + group end
+                end
+            end
+        end
+    end
+    local shades = { "b", "9", "3", "a", "2", "6", "0" }
+    for y = 1, canvasHeight do
+        for x = 1, canvasWidth do
+            local count = coverage[y][x]
+            if count then canvas[y][x] = shades[count] end
+        end
+    end
+    for _, face in ipairs(faces) do
+        for edge = 1, 4 do
+            local a, b = vertices[face[edge]], vertices[face[edge % 4 + 1]]
+            line(a[1], a[2], b[1], b[2], "3")
+        end
+    end
 end
 
 -- Coordonnees du vaisseau : x transversal, y vertical, z du nez vers l'arriere.
@@ -473,17 +623,43 @@ local scenes = {
     { "HYPER TUNNEL", drawTunnel },
     { "COSMIC GLOBE", function(time) drawStars(time); drawObject(time) end, createGlobe },
     { "COPPER WAVES", drawCopper },
-    { "CYBER FLOOR", drawFloor },
+    { "ROTOZOOM", drawRotozoom },
     { "TECHNO TORUS", function(time) drawStars(time); drawObject(time) end, createTorus },
+    { "SHADEBOBS", drawShadebobs },
+    { "GLENZ VECTORS", drawGlenz },
+    { "FIRE", drawFire, resetFire },
+    { "PARTICLE BURST", drawExplosion },
 }
 local currentScene
 local sceneDuration, transitionDuration = 18, 1.2
 
-local function transition(progress)
+local function transition(progress, sceneIndex)
+    if progress >= 1 then return end
+    local style = (sceneIndex - 1) % 8
     for y = 1, height do
         for x = 1, width do
-            local position = (x + (y - 1) * width / height * 0.35) / (width * 1.35)
-            if position > progress then
+            local position
+            if style == 0 then
+                position = (x + (y - 1) * width / height * 0.35) / (width * 1.35)
+            elseif style == 1 then
+                position = (((x * 53 + y * 97 + x * y * 17) % 101) + 1) / 101
+            elseif style == 2 then
+                position = ((x - 1) % 8 + 1) / 8
+            elseif style == 3 then
+                position = ((y - 1) % 4 + 1) / 4
+            elseif style == 4 then
+                local dx, dy = (2 * x - width - 1) / width, (2 * y - height - 1) / height
+                position = math.sqrt((dx * dx + dy * dy) / 2)
+            elseif style == 5 then
+                position = math.abs(2 * x - width - 1) / width
+            elseif style == 6 then
+                local dx, dy = math.abs(2 * x - width - 1) / width, math.abs(2 * y - height - 1) / height
+                position = (dx + dy) / 2
+            else
+                local tile = (math.floor((x - 1) / 5) + math.floor((y - 1) / 3)) % 2
+                position = tile * 0.5 + ((x - 1) % 5 + 1) / 10
+            end
+            if progress <= 0 or position > progress then
                 pixels[y][x], letters[y][x] = black, " "
             end
         end
@@ -511,9 +687,10 @@ local function draw(time)
     text(math.max(1, math.floor((width - #title) / 2) + 1), 1, title, white)
     if not fullScreen then drawScroll(time) end
     if sceneTime < transitionDuration then
-        transition(sceneTime / transitionDuration)
+        transition(sceneTime / transitionDuration, sceneIndex)
     elseif sceneTime > sceneDuration - transitionDuration then
-        transition((sceneDuration - sceneTime) / transitionDuration)
+        local nextScene = sceneIndex % #scenes + 1
+        transition((sceneDuration - sceneTime) / transitionDuration, nextScene)
     end
     flush()
 end
@@ -522,16 +699,28 @@ local function animate()
     local start = os.clock()
     draw(0)
     local frameTimer = os.startTimer(0.1)
+    local scrollTimer = os.startTimer(0.05)
     while true do
         local event, id = os.pullEvent()
         if event == "timer" and id == frameTimer then
             draw(os.clock() - start)
             frameTimer = os.startTimer(0.1)
+        elseif event == "timer" and id == scrollTimer then
+            local time = os.clock() - start
+            local sceneIndex = math.floor(time / sceneDuration) % #scenes + 1
+            local sceneTime = time % sceneDuration
+            if not scenes[sceneIndex][4] and sceneTime >= transitionDuration
+                and sceneTime <= sceneDuration - transitionDuration then
+                drawScroll(time)
+                flushScroll()
+            end
+            scrollTimer = os.startTimer(0.05)
         elseif event == "monitor_resize" then
             width, height = monitor.getSize()
             if width < 25 or height < 14 then
                 error("Moniteur trop petit apres redimensionnement : minimum 25 x 14.", 0)
             end
+            draw(os.clock() - start)
         end
     end
 end

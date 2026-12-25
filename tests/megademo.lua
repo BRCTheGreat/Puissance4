@@ -8,12 +8,14 @@ local function simulate(options)
         time = 0, scale = 1, background = 32768, foreground = 1,
         x = 2, y = 3, blink = true, frames = 0,
         scenes = {}, timers = {}, nextTimer = 0, samples = {}, motion = {}, snapshots = {},
+        openingMasks = {}, closingMasks = {}, laterMasks = {}, boundaryMasks = {},
         width = options.width or 39, height = options.height or 19,
         available = true, opened = 0, closed = 0, decoders = 0,
     }
     local sceneNames = {
         "INTRO", "PLASMA", "VECTOR CUBE", "STARFIGHTER 3D", "HYPER TUNNEL", "COSMIC GLOBE",
-        "COPPER WAVES", "CYBER FLOOR", "TECHNO TORUS",
+        "COPPER WAVES", "ROTOZOOM", "TECHNO TORUS", "SHADEBOBS", "GLENZ VECTORS",
+        "FIRE", "PARTICLE BURST",
     }
     if options.freezeMotion then
         math = {}
@@ -50,7 +52,47 @@ local function simulate(options)
         elseif state.y > state.height - 5 and background:find("[^f]") then
             state.scrollPixels = true
         end
+        if options.checkScroll and state.y >= state.height - 4 and state.time >= 2.5 and state.time < 5 then
+            if state.y == state.height - 4 then state.scrollRows = {} end
+            for subY = 0, 2 do
+                local row = ""
+                for i = 1, #text do
+                    local code = text:byte(i)
+                    for subX = 0, 1 do
+                        local bit = subY * 2 + subX
+                        local on = code >= 128 and code <= 159 and bit < 5
+                            and math.floor((code - 128) / 2 ^ bit) % 2 == 1
+                        local color = on and foreground:sub(i, i) or background:sub(i, i)
+                        row = row .. (color == "f" and "0" or "1")
+                    end
+                end
+                state.scrollRows[#state.scrollRows + 1] = row
+            end
+            if state.y == state.height then
+                local previous = state.previousScroll
+                if previous and math.abs(state.time - previous.time - 0.05) < 0.0001 then
+                    local match, visible = true, 0
+                    for row = 1, #state.scrollRows do
+                        local old, current = previous.rows[row], state.scrollRows[row]
+                        if old:sub(2) ~= current:sub(1, -2) then match = false end
+                        visible = visible + select(2, current:gsub("1", ""))
+                    end
+                    if match and visible > 10 then state.smoothScroll = true end
+                end
+                if not previous or state.time > previous.time then
+                    state.previousScroll = { rows = state.scrollRows, time = state.time }
+                end
+            end
+        end
         local scene = math.floor(state.time / 18) % #sceneNames + 1
+        if options.sparse and state.y == 2 then
+            local elapsed = state.time % 18
+            local mask = background:gsub("[^f]", "1"):gsub("f", "0")
+            if math.abs(elapsed - 0.5) < 0.001 then state.openingMasks[scene] = mask end
+            if math.abs(elapsed - 1) < 0.001 then state.laterMasks[scene] = mask end
+            if math.abs(elapsed - 17.5) < 0.001 then state.closingMasks[scene] = mask end
+            if math.abs(elapsed) < 0.001 then state.boundaryMasks[scene] = mask end
+        end
         local sceneBottom = sceneNames[scene] == "STARFIGHTER 3D" and state.height or state.height - 7
         if state.y >= 3 and state.y <= sceneBottom then
             state.sceneFrame = state.sceneFrame .. text .. foreground .. background
@@ -194,6 +236,7 @@ local function simulate(options)
         clock = function() return state.time end,
         startTimer = function(delay)
             state.nextTimer = state.nextTimer + 1
+            if options.sparse then delay = math.max(delay, 0.5) end
             state.timers[state.nextTimer] = state.time + delay
             return state.nextTimer
         end,
@@ -236,10 +279,23 @@ local function simulate(options)
     return state, ok, err, sceneNames
 end
 
-local state, ok, err, scenes = simulate({ duration = 163, args = { "top", "speaker_0" } })
+local state, ok, err, scenes = simulate({ duration = 235, args = { "top", "speaker_0" }, sparse = true })
 assert(ok, tostring(err))
 for _, scene in ipairs(scenes) do assert(state.scenes[scene], scene) end
-assert(state.frames > 1500 and state.scrollPixels and state.transition and state.maxModelCells > 50)
+local masks = {}
+for i = 1, #scenes do
+    local opening, later = state.openingMasks[i], state.laterMasks[i]
+    assert(opening and later and state.boundaryMasks[i] == string.rep("0", state.width))
+    assert(state.closingMasks[i] == state.openingMasks[i % #scenes + 1], "transition non raccordee")
+    for x = 1, state.width do
+        assert(opening:sub(x, x) ~= "1" or later:sub(x, x) == "1", "transition non progressive")
+    end
+    if i <= 8 then masks[opening] = true end
+end
+local distinctMasks = 0
+for _ in pairs(masks) do distinctMasks = distinctMasks + 1 end
+assert(distinctMasks >= 6, "transitions insuffisamment variees")
+assert(state.frames > 400 and state.scrollPixels and state.transition and state.maxModelCells > 50)
 assert(state.subpixels)
 for i, scene in ipairs(scenes) do assert(state.motion[i], "scene immobile : " .. scene) end
 assert(state.httpCalls > 1 and state.decoders > 1 and state.retries > 1)
@@ -253,12 +309,13 @@ state, ok, err = simulate({ width = 25, height = 14, noSpeaker = true, duration 
 assert(ok, tostring(err))
 assert(state.frames > 1 and state.scrollPixels and not state.httpCalls)
 
-state, ok, err = simulate({ width = 25, height = 14, noSpeaker = true, duration = 163 })
+state, ok, err = simulate({ width = 25, height = 14, noSpeaker = true, duration = 235, sparse = true })
 assert(ok, tostring(err))
-assert(state.frames > 1500 and state.transition and state.maxModelCells > 15)
+assert(state.frames > 400 and state.transition and state.maxModelCells > 15)
 
-state, ok, err = simulate({ noSpeaker = true, duration = 42, freezeMotion = true })
+state, ok, err = simulate({ noSpeaker = true, duration = 42, freezeMotion = true, checkScroll = true })
 assert(ok, tostring(err))
+assert(state.smoothScroll, "defilement non progressif au sous-pixel")
 assert(state.firstColors and state.secondColors)
 local colored, stable = 0, 0
 for i = 1, #state.firstColors do
@@ -285,6 +342,9 @@ state, ok, err = simulate({ resize = { 24, 14 } })
 assert(not ok and tostring(err):find("redimensionnement", 1, true))
 assert(state.scale == 1 and state.cleared and state.opened == state.closed)
 state, ok, err = simulate({ resize = { 25, 14 }, duration = 1 })
+assert(ok, tostring(err))
+assert(state.resized and state.frames > 3 and state.scale == 1)
+state, ok, err = simulate({ width = 25, height = 14, resize = { 39, 19 }, duration = 2 })
 assert(ok, tostring(err))
 assert(state.resized and state.frames > 3 and state.scale == 1)
 state, ok, err = simulate({ width = 24 })
