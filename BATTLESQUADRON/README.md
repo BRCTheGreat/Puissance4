@@ -5,6 +5,13 @@ boss final. Détruisez les ennemis, évitez leurs tirs et terminez les trois
 niveaux avant d'épuiser vos trois vies. Après un impact, le vaisseau
 clignote : il est temporairement invulnérable.
 
+Chaque niveau possède son décor défilant et ses deux adversaires, aux
+silhouettes et aux tirs distincts :
+
+1. Champ d'astéroïdes : **Sentinel** et **Dreadnought**.
+2. Monde océanique : **Raider** et **Manta**.
+3. Zone volcanique : **Bastion** et **Overlord**.
+
 ## Installation
 
 - CC: Tweaked 1.100 ou plus récent et un ordinateur **avancé** couleur dont
@@ -38,16 +45,21 @@ clignote : il est temporairement invulnérable.
 - **Entrée** : commencer ou rejouer ; **Échap** : quitter ; **P** : pause.
 - **Flèches**, **ZQSD** ou **WASD** : déplacer le vaisseau. Le tir est
   automatique.
-- **1, 2, 3** : choisir respectivement laser, tir divergent et plasma,
-  une fois l'arme correspondante débloquée.
+- **1, 2, 3** : choisir à tout moment l'une des trois armes :
+  - **bleu clair : laser**, rapide et rectiligne, avec davantage de rayons
+    parallèles aux niveaux supérieurs ;
+  - **orange : tir divergent**, qui couvre une zone de plus en plus large ;
+  - **violet : plasma**, plus lent mais puissant, dont l'explosion endommage
+    aussi les ennemis proches.
 
-Tous les quatre ennemis détruits, un bonus descend à l'écran. Ramassez-le
-pour débloquer d'abord le tir divergent, puis le plasma ; les bonus suivants
-augmentent la puissance de l'arme sélectionnée jusqu'au niveau 3. Les boss
-libèrent aussi un bonus de puissance. Chaque arme conserve son niveau quand
-on en change. La barre en haut indique la vie du boss.
+Tous les quatre ennemis détruits, un bonus descend à l'écran ; les boss en
+libèrent aussi. Les couleurs alternent dans cet ordre : bleu clair, orange,
+violet. Chaque bonus améliore **l'arme de sa couleur**, même si une autre est
+sélectionnée. Chaque arme commence au niveau 1 et atteint au maximum le
+niveau 3. L'interface affiche les trois niveaux dans leurs couleurs ; `>`
+indique l'arme active. La barre en haut indique la vie du boss.
 
-## Musique
+## Musique et bruitages
 
 Le fichier fourni `music.dfpwm` est la conversion du fichier source
 `Battle Squadron - Ingame Theme (AMIGA OST).mp3` fourni dans le dépôt de
@@ -59,6 +71,12 @@ Sans haut-parleur, ou sans fichier local ni API HTTP, le jeu fonctionne sans
 musique et l'indique sur l'écran d'accueil. Les erreurs de lecture sont
 signalées. La pause arrête le jeu, pas la musique.
 
+Les tirs, explosions, impacts, bonus et boss utilisent des notes Minecraft
+jouées par le haut-parleur, simultanément avec la musique. Un seul
+haut-parleur suffit ; sans haut-parleur, le jeu reste jouable. Les bruitages
+rapprochés sont limités et peuvent être omis si le haut-parleur atteint sa
+limite de notes par tick.
+
 Le DFPWM local occupe environ 1,6 Mo : prévoyez un stockage CC: Tweaked suffisant.
 Pour le recréer depuis le MP3
 sur votre ordinateur hôte, avec FFmpeg :
@@ -68,7 +86,9 @@ ffmpeg -i "Battle Squadron - Ingame Theme (AMIGA OST).mp3" -map 0:a:0 -ac 1 -ar 
 ```
 
 Le rendu et la musique partagent les ressources du serveur : leur fluidité
-dépend notamment de la taille de l'écran et des performances disponibles.
+dépend notamment de la taille de l'écran et des performances disponibles. Le
+jeu limite le retard rattrapé après une longue interruption pour conserver des
+collisions fiables ; il peut donc ralentir si le serveur est surchargé.
 Le jeu restaure les réglages de l'écran à la sortie, y compris après Ctrl+T.
 
 ## Tests

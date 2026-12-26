@@ -22,7 +22,8 @@ if speaker and not musicAvailable and type(http) == "table" and type(http.get) =
     musicAvailable = true
 end
 local soundNotice = not speaker and "SANS HAUT-PARLEUR"
-    or (not musicAvailable and "MUSIQUE ABSENTE" or nil)
+    or (not musicAvailable and "MUSIQUE ABSENTE"
+        or (type(speaker.playNote) ~= "function" and "SANS BRUITAGES" or nil))
 
 local oldX, oldY = screen.getCursorPos()
 local oldBlink = screen.getCursorBlink()
@@ -48,18 +49,56 @@ local enemy = sprites.new({
     ".eeeee.",
     "..e.e..",
 })
-local boss = sprites.new({
-    "ee.................ee",
-    "eee...............eee",
-    "eeeee...........eeeee",
-    ".eeeeee.44444.eeeeee.",
-    "..eeeeee44444eeeeee..",
-    "...eeeee40404eeeee...",
-    "....eeee44444eeee....",
-    ".....ee..eee..ee.....",
-    ".....e...e.e...e.....",
-})
-local itemSprite = sprites.new({ ".444.", "4fff4", "4f0f4", "4fff4", ".444." })
+local bossDesigns = {
+    { "3", "0", { "##", "#####", ".######", ".########%", "#########%",
+        "##########%", ".####.###%", "..##...##", ".##.....#" } },
+    { "e", "4", { "##.....##", "###...####", "##########", "#######%%%%",
+        "##########%", "#########%%", ".#######%%", "..###..###", "..##....##" } },
+    { "a", "2", { "#........#", "##......##", "####...###", ".#########%",
+        "..########%", ".####.####%", "###....###", "##......##", "#........#" } },
+    { "9", "3", { "##", "#####", "########", "##########%", "########%%%",
+        ".########%%", "...######%", "....###..#", ".....##..." } },
+    { "c", "1", { "###...####", "####.######", "##########%", "###.######%",
+        "###.####%%%", "##########%", "####.#####%", "###...####", "#......##" } },
+    { "e", "a", { "##.......##", ".##.....###", "..#########", "##########%",
+        ".#######%%%", "..########%", ".####.####%", "###....###", "##......##" } },
+}
+local bosses = {}
+for i, design in ipairs(bossDesigns) do
+    local rows = {}
+    for j, half in ipairs(design[3]) do
+        half = string.rep(".", 11 - #half) .. half
+        half = half:gsub("#", design[1]):gsub("%%", design[2])
+        rows[j] = half .. half:sub(1, 10):reverse()
+    end
+    bosses[i] = sprites.new(rows)
+end
+local scenery = {
+    sprites.new({ "...777...", ".7788877.", "778888877", ".7788877.", "...777..." }),
+    sprites.new({ "...555...", ".55ddd55.", "5ddddddd5", "99bbbbb99", ".9999999." }),
+    sprites.new({ "..77777..", ".77e1e77.", "77e11e777", "7ee11ee77", ".7e11e77.", "..77777.." }),
+}
+local itemSprites = {}
+for i, color in ipairs(game.weaponColors) do
+    local rows = { "..###..", ".#####.", "##...##", "##.0.##", "##...##", ".#####.", "..###.." }
+    for j, row in ipairs(rows) do rows[j] = row:gsub("#", color) end
+    itemSprites[i] = sprites.new(rows)
+end
+local shotSprites = {
+    sprites.new({ ".3.", ".3.", "333", ".3.", ".3." }),
+    sprites.new({ ".1.", "111", ".1." }),
+    sprites.new({ ".aaa.", "aaaaa", "aa0aa", "aaaaa", ".aaa." }),
+}
+local weaponLabels = { "LAS", "DIV", "PLA" }
+local soundSpecs = {
+    { "hit", "snare", 0.8, 4, 0.25 },
+    { "bossDeath", "basedrum", 1.2, 0, 0.5 },
+    { "boss", "bass", 0.8, 3, 0.5 },
+    { "pickup", "pling", 0.7, 20, 0.12 },
+    { "explosion", "basedrum", 0.6, 8, 0.2 },
+    { "fire", "bit", 0.25, 20, 0.25 },
+}
+local firePitches = { 20, 15, 8 }
 
 local function key(code) return "key:" .. tostring(code) end
 
@@ -67,6 +106,7 @@ local function run()
     screen.setCursorBlink(false)
     local canvas, width, height, columns, rows, g
     local mode, paused = "title", false
+    local lastSound = {}
 
     local function resize()
         columns, rows = screen.getSize()
@@ -81,30 +121,39 @@ local function run()
     local function start()
         g = game.new(width, height)
         particles:clear()
+        lastSound = {}
         mode, paused = "playing", false
     end
 
     local function draw()
-        canvas:clear("f")
+        local level = g and g.level or 1
+        canvas:clear(level == 2 and "b" or "f")
         local t = g and g.time or os.clock()
         for i = 1, math.min(100, math.floor(width * height / 50)) do
             local x = 1 + (i * 47 + i * i * 7) % width
             local y = 7 + (i * 31 + math.floor(t * (3 + i % 4))) % (height - 7)
-            canvas:setPixel(x, y, i % 7 == 0 and "0" or (i % 3 == 0 and "b" or "8"))
+            local color = level == 2 and (i % 4 == 0 and "0" or "9")
+                or (level == 3 and (i % 4 == 0 and "1" or "e")
+                    or (i % 7 == 0 and "0" or (i % 3 == 0 and "b" or "8")))
+            canvas:setPixel(x, y, color)
+        end
+        for i = 1, 5 do
+            local x = 1 + (i * 29 + i * i * 3) % (width - 9)
+            local y = 7 + (i * 23 + math.floor(t * (level + 2))) % (height - 7)
+            scenery[level]:draw(canvas, x, y)
         end
         if g then
             for _, s in ipairs(g.shots) do
-                canvas:setPixel(s.x, s.y, s.color)
-                canvas:setPixel(s.x, s.y + 1, s.color)
-                canvas:setPixel(s.x, s.y + 2, s.color)
+                local offset = s.weapon == 3 and 2 or 1
+                shotSprites[s.weapon]:draw(canvas, s.x - offset, s.y - (s.weapon == 2 and 1 or 2))
             end
             for _, e in ipairs(g.enemies) do enemy:draw(canvas, e.x - 3, e.y - 3) end
-            if g.boss then boss:draw(canvas, g.boss.x - 10, g.boss.y - 4) end
+            if g.boss then bosses[g.boss.kind]:draw(canvas, g.boss.x - 10, g.boss.y - 4) end
             for _, b in ipairs(g.bullets) do
                 canvas:setPixel(b.x, b.y, "e")
                 canvas:setPixel(b.x, b.y + 1, "1")
             end
-            for _, item in ipairs(g.pickups) do itemSprite:draw(canvas, item.x - 2, item.y - 2) end
+            for _, item in ipairs(g.pickups) do itemSprites[item.weapon]:draw(canvas, item.x - 3, item.y - 3) end
             if g.player.invulnerable <= 0 or math.floor(g.time * 8) % 2 == 0 then
                 ship:draw(canvas, g.player.x - 3, g.player.y - 4)
             end
@@ -113,12 +162,14 @@ local function run()
         canvas:render()
         if g then
             ui.text(screen, 1, 1, string.format("SCORE %06d  VIES %d  NIVEAU %d", g.score, g.lives, g.level), "0", "f")
-            local status = g:weaponName() .. " " .. g.power[g.weapon] .. "/3  [1-3] ARMES"
-            ui.text(screen, 1, 2, status, "3", "f")
+            for i = 1, 3 do
+                local status = (g.weapon == i and ">" or " ") .. i .. " " .. weaponLabels[i] .. " " .. g.power[i]
+                ui.text(screen, 1 + (i - 1) * 9, 2, status, game.weaponColors[i], "f")
+            end
             if g.boss then
-                local barWidth = math.min(columns - 8, 30)
+                local barWidth = math.min(columns - #g.boss.name - 1, 24)
                 local filled = math.max(0, math.ceil(barWidth * g.boss.hp / g.boss.maxHp))
-                ui.text(screen, 1, 3, (g.boss.final and "BOSS " or "MID  ")
+                ui.text(screen, 1, 3, g.boss.name .. " "
                     .. string.rep("#", filled) .. string.rep("-", barWidth - filled), "e", "f")
             end
             ui.text(screen, 1, rows, "P PAUSE  ECHAP QUITTER", "8", "f")
@@ -161,25 +212,40 @@ local function run()
                 elseif value == keys.three then g:selectWeapon(3) end
             end
         elseif name == "timer" and value == timer then
+            timer = os.startTimer(0.05)
             local now = os.clock()
-            local dt = math.max(0, math.min(0.1, now - last))
+            local dt = math.max(0, math.min(0.25, now - last))
             last = now
             if mode == "playing" and not paused then
-                g:update(dt, {
+                local movement = {
                     left = controls:isDown(key(keys.left)) or controls:isDown(key(keys.a)) or controls:isDown(key(keys.q)),
                     right = controls:isDown(key(keys.right)) or controls:isDown(key(keys.d)),
                     up = controls:isDown(key(keys.up)) or controls:isDown(key(keys.w)) or controls:isDown(key(keys.z)),
                     down = controls:isDown(key(keys.down)) or controls:isDown(key(keys.s)),
-                })
+                }
+                local remaining = dt
+                while remaining > 0 do
+                    local step = math.min(0.05, remaining)
+                    g:update(step, movement)
+                    remaining = math.max(0, remaining - step)
+                end
                 for _, explosion in ipairs(g.explosions) do
                     particles:emit(explosion.x, explosion.y, explosion.large and 30 or 10)
                 end
                 g.explosions = {}
+                if speaker and type(speaker.playNote) == "function" then
+                    for _, sound in ipairs(soundSpecs) do
+                        if g.sounds[sound[1]] and g.time - (lastSound[sound[1]] or -math.huge) >= sound[5] then
+                            local pitch = sound[1] == "fire" and firePitches[g.sounds.fire] or sound[4]
+                            if speaker.playNote(sound[2], sound[3], pitch) then lastSound[sound[1]] = g.time end
+                        end
+                    end
+                end
+                g.sounds = {}
                 particles:update(dt)
             end
             draw()
             controls:clearFrame()
-            timer = os.startTimer(0.05)
         elseif name == "term_resize" then
             resize()
             draw()

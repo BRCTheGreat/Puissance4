@@ -36,7 +36,7 @@ function graphics.new(target, background)
     function canvas:clear(color)
         checkColor(color)
         for y = 1, height do
-            local row = {}
+            local row = pixels[y] or {}
             for x = 1, width do row[x] = color end
             pixels[y] = row
         end
@@ -67,25 +67,24 @@ function graphics.new(target, background)
             local chars, foreground, backgroundColors = {}, {}, {}
             for cx = 1, columns do
                 local x, y = cx * 2 - 1, cy * 3 - 2
-                local samples = {
-                    pixels[y][x], pixels[y][x + 1], pixels[y + 1][x],
-                    pixels[y + 1][x + 1], pixels[y + 2][x], pixels[y + 2][x + 1],
-                }
-                local counts, first, second = {}, samples[1], nil
-                for i = 1, 6 do counts[samples[i]] = (counts[samples[i]] or 0) + 1 end
-                for i = 1, 6 do
-                    local color = samples[i]
-                    if counts[color] > counts[first] then first = color end
-                end
-                for i = 1, 6 do
-                    local color = samples[i]
-                    if color ~= first and (not second or counts[color] > counts[second]) then
-                        second = color
-                    end
-                end
-                if not second then
-                    chars[cx], foreground[cx], backgroundColors[cx] = " ", first, first
+                local a, b, c, d, e, f = pixels[y][x], pixels[y][x + 1],
+                    pixels[y + 1][x], pixels[y + 1][x + 1], pixels[y + 2][x], pixels[y + 2][x + 1]
+                if a == b and a == c and a == d and a == e and a == f then
+                    chars[cx], foreground[cx], backgroundColors[cx] = " ", a, a
                 else
+                    local samples = { a, b, c, d, e, f }
+                    local counts, first, second = {}, a, nil
+                    for i = 1, 6 do counts[samples[i]] = (counts[samples[i]] or 0) + 1 end
+                    for i = 1, 6 do
+                        local color = samples[i]
+                        if counts[color] > counts[first] then first = color end
+                    end
+                    for i = 1, 6 do
+                        local color = samples[i]
+                        if color ~= first and (not second or counts[color] > counts[second]) then
+                            second = color
+                        end
+                    end
                     local bits = 0
                     for i = 1, 5 do
                         if samples[i] == second then bits = bits + 2 ^ (i - 1) end

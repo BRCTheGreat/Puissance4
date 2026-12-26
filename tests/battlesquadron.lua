@@ -2,7 +2,7 @@ local game = assert(loadfile("BATTLESQUADRON/game.lua"))()
 local g = game.new(78, 57)
 assert(g.lives == 3 and g.weapon == 1 and g.power[1] == 1)
 g:selectWeapon(2)
-assert(g.weapon == 1)
+assert(g.weapon == 2)
 local x = g.player.x
 g:update(0.1, { left = true })
 assert(g.player.x < x and #g.shots > 0)
@@ -10,22 +10,39 @@ g.player.x = 4
 g:update(0.1, { left = true })
 assert(g.player.x == 4)
 
-g.pickups = { { x = g.player.x, y = g.player.y, w = 5, h = 5, kind = "weapon2" } }
-g:update(0.01)
-assert(g.unlocked[2] and g.weapon == 2)
-g.pickups = { { x = g.player.x, y = g.player.y, w = 5, h = 5, kind = "weapon3" } }
-g:update(0.01)
-assert(g.unlocked[3] and g.weapon == 3)
-for _ = 1, 4 do
-    g.pickups = { { x = g.player.x, y = g.player.y, w = 5, h = 5, kind = "power" } }
+for weapon = 1, 3 do
+    g.pickups = { { x = g.player.x, y = g.player.y, w = 7, h = 7, weapon = weapon } }
+    g:update(0.01)
+    assert(g.power[weapon] == 2 and g.weapon == 2 and g.sounds.pickup)
+end
+for _ = 1, 3 do
+    g.pickups = { { x = g.player.x, y = g.player.y, w = 7, h = 7, weapon = 3 } }
     g:update(0.01)
 end
-assert(g.power[3] == 3 and g.power[1] == 1)
-g.shots, g.fireTime = {}, 0
-g:update(0.01)
-assert(#g.shots == 3 and g.shots[1].damage == 14)
+assert(g.power[3] == 3 and g.power[1] == 2 and g.power[2] == 2)
+local expectedShots = { { 1, 2, 3 }, { 3, 5, 7 }, { 1, 1, 1 } }
+for weapon = 1, 3 do
+    g:selectWeapon(weapon)
+    local oldDamage, oldSplash = 0, 0
+    for level = 1, 3 do
+        g.power[weapon], g.shots = level, {}
+        g:fire()
+        assert(#g.shots == expectedShots[weapon][level])
+        assert(g.sounds.fire == weapon)
+        assert(g.shots[1].weapon == weapon and g.shots[1].damage >= oldDamage)
+        if weapon == 1 then
+            for _, shot in ipairs(g.shots) do assert(shot.vx == 0 and not shot.splash) end
+        elseif weapon == 2 then
+            assert(g.shots[1].vx < 0 and g.shots[#g.shots].vx > 0 and not g.shots[1].splash)
+        else
+            assert(g.shots[1].splash > oldSplash)
+            oldSplash = g.shots[1].splash
+        end
+        oldDamage = g.shots[1].damage
+    end
+end
 g:selectWeapon(1)
-assert(g.weapon == 1 and g.power[1] == 1)
+assert(g.weapon == 1)
 
 g = game.new(78, 57)
 g.player.invulnerable = 0
@@ -35,6 +52,7 @@ g.bullets = {
 }
 g:update(0.01)
 assert(g.lives == 2 and g.player.invulnerable > 0)
+assert(g.sounds.hit)
 g:damagePlayer()
 assert(g.lives == 2)
 g.player.invulnerable = 0
@@ -51,7 +69,48 @@ g.enemies = { { x = 20, y = 20, origin = 20, age = 0, kind = 0, hp = 1, w = 7, h
 g.shots = { { x = 20, y = 20, vx = 0, vy = 0, w = 2, h = 4, damage = 3 } }
 g:update(0.01)
 assert(g.kills == 4 and g.score == 100 and #g.enemies == 0)
-assert(#g.pickups == 1 and g.pickups[1].kind == "weapon2")
+assert(g.sounds.explosion)
+assert(#g.pickups == 1 and g.pickups[1].weapon == 1)
+g:drop(20, 20)
+g:drop(20, 20)
+g:drop(20, 20)
+assert(g.pickups[2].weapon == 2 and g.pickups[3].weapon == 3 and g.pickups[4].weapon == 1)
+
+g = game.new(78, 57)
+g:selectWeapon(3)
+g:fire()
+g.fireTime, g.spawnTime = 100, 100
+g.shots[1].x, g.shots[1].y, g.shots[1].vx, g.shots[1].vy = 20, 20, 0, 0
+g.enemies = {
+    { x = 20, y = 20, origin = 20, age = 0, kind = 0, hp = 10, w = 7, h = 5, fireTime = 100 },
+    { x = 26, y = 20, origin = 26, age = 0, kind = 0, hp = 5, w = 7, h = 5, fireTime = 100 },
+    { x = 45, y = 20, origin = 45, age = 0, kind = 0, hp = 5, w = 7, h = 5, fireTime = 100 },
+}
+g:update(0)
+assert(g.kills == 2 and g.score == 200 and #g.enemies == 1 and g.enemies[1].x == 45)
+
+local patterns, names = {}, {}
+for level = 1, 3 do
+    for _, final in ipairs({ false, true }) do
+        local bossGame = game.new(78, 57)
+        bossGame.level = level
+        bossGame:spawnBoss(final)
+        local boss = bossGame.boss
+        assert(boss.kind == (level - 1) * 2 + (final and 2 or 1))
+        assert(not names[boss.name] and bossGame.sounds.boss)
+        names[boss.name] = true
+        boss.age, boss.fireTime, bossGame.fireTime = 2, 0, 100
+        bossGame:update(0.05)
+        local pattern = {}
+        for _, bullet in ipairs(bossGame.bullets) do
+            pattern[#pattern + 1] = string.format("%.1f:%.1f", bullet.vx, bullet.vy)
+            assert(bullet.vy > 0)
+        end
+        local signature = table.concat(pattern, ",")
+        assert(#pattern >= 3 and not patterns[signature], "chaque boss doit avoir son propre tir")
+        patterns[signature] = true
+    end
+end
 
 g = game.new(78, 57)
 for level = 1, 3 do
@@ -61,10 +120,13 @@ for level = 1, 3 do
     assert(g.phase == "boss1" and g.boss and not g.boss.final)
     for _ = 1, 30 do g:update(0.1) end
     assert(#g.bullets > 0, "le boss doit tirer")
+    local dropsBefore = g.drops
     g.boss.hp, g.fireTime = 1, 100
     g.shots = { { x = g.boss.x, y = g.boss.y, vx = 0, vy = 0, w = 2, h = 4, damage = 3 } }
     g:update(0)
     assert(g.phase == "wave2" and not g.boss)
+    assert(g.sounds.bossDeath)
+    assert(g.drops == dropsBefore + 1 and g.pickups[#g.pickups].weapon == (g.drops - 1) % 3 + 1)
     g.phaseTime = 17.99
     g:update(0.02)
     assert(g.phase == "boss2" and g.boss.final)
@@ -80,11 +142,13 @@ local program = assert(loadfile("BATTLESQUADRON/battlesquadron.lua"))
 local realOS, realTerm, realPeripheral, realFs, realShell, realKeys, realParallel, realHttp =
     os, term, peripheral, fs, shell, keys, parallel, http
 local previousAudio = package.loaded["Libs.audio"]
+local previousGame = package.loaded["game"]
 
 local function simulate(options)
     options = options or {}
     local s = { time = 0, width = options.small and 25 or 51, height = 19, x = 2, y = 3, blink = true,
-        background = 32768, text = 1, frames = 0, titles = {}, timer = 0 }
+        background = 32768, text = 1, frames = 0, titles = {}, timer = 0,
+        timerFrames = {}, updates = {}, pickupColors = {}, hudColors = {}, notes = {} }
     local screen = {}
     function screen.isColor() return not options.monochrome end
     function screen.getSize() return s.width, s.height end
@@ -100,13 +164,43 @@ local function simulate(options)
     function screen.blit(text, fg, bg)
         assert(#text == #fg and #fg == #bg)
         if s.x == 1 and s.y == 1 and #text == s.width then s.frames = s.frames + 1 end
+        if s.started and s.x == 1 and #text == s.width and not s.image then
+            s.imageRows = s.imageRows or {}
+            s.imageRows[s.y] = text .. fg .. bg
+            if s.y == s.height then s.image = table.concat(s.imageRows) end
+        end
         if text:find("BATTLE SQUADRON", 1, true) then s.titles.title = true end
         if text:find("SCORE", 1, true) then s.titles.game = true end
         if text:find("PAUSE - P", 1, true) then s.titles.pause = true end
         if text:find("SANS HAUT-PARLEUR", 1, true) then s.titles.silent = true end
         if text:find("MUSIQUE ABSENTE", 1, true) then s.titles.missing = true end
+        if text:find("SANS BRUITAGES", 1, true) then s.titles.noNotes = true end
+        if s.y == 2 then
+            for i, label in ipairs({ "LAS", "DIV", "PLA" }) do
+                if text:find(label, 1, true) and fg:sub(1, 1) == game.weaponColors[i] then
+                    s.hudColors[i] = true
+                end
+            end
+        end
+        if options.pickups and s.started and s.x == 1 and #text == s.width and s.y >= 5 and s.y <= 8 then
+            for i, x in ipairs({ 14, 38, 64 }) do
+                for column = math.floor((x - 3) / 2), math.ceil((x + 3) / 2) do
+                    if fg:sub(column, column) == game.weaponColors[i]
+                        or bg:sub(column, column) == game.weaponColors[i] then
+                        s.pickupColors[i] = true
+                    end
+                end
+            end
+        end
     end
     local speaker = { stop = function() s.stopped = true end }
+    if not options.noNotes then
+        speaker.playNote = function(instrument, volume, pitch)
+            assert(type(instrument) == "string" and volume >= 0 and volume <= 3 and pitch >= 0 and pitch <= 24)
+            s.notes[#s.notes + 1] = { instrument = instrument, duringMusic = s.audio }
+            return not options.notesBusy
+        end
+    end
     term = { current = function() return screen end }
     peripheral = {
         find = function(kind)
@@ -133,13 +227,17 @@ local function simulate(options)
     }
     os = {
         clock = function() return s.time end,
-        startTimer = function() s.timer = s.timer + 1; return s.timer end,
+        startTimer = function()
+            s.timer = s.timer + 1
+            s.timerFrames[s.timer] = s.frames
+            return s.timer
+        end,
         pullEvent = function(filter)
             if options.music or options.stream then return coroutine.yield(filter) end
             local ev = table.remove(events, 1)
             assert(ev, "boucle non terminee")
             if ev[1] == "term_resize" then s.width, s.height = 32, 18 end
-            s.time = s.time + 0.05
+            s.time = s.time + ((options.slow and ev[1] == "timer" and ev[2] == 1) and 0.3 or 0.05)
             return table.unpack(ev)
         end,
     }
@@ -179,10 +277,44 @@ local function simulate(options)
             error("boucle parallele non terminee")
         end,
     }
+    package.loaded["game"] = {
+        weaponColors = game.weaponColors,
+        new = function(...)
+            local instance = game.new(...)
+            s.started = true
+            if options.level then
+                instance.level = options.level
+                instance.spawnTime, instance.fireTime = 100, 100
+            end
+            if options.bossFinal ~= nil then
+                instance:spawnBoss(options.bossFinal)
+                instance.boss.age = 2
+                if options.bossArt then instance.boss.kind = options.bossArt end
+            end
+            if options.sounds then
+                instance.sounds = { hit = true, bossDeath = true, boss = true, pickup = true, explosion = true }
+            end
+            if options.pickups then
+                instance:drop(14, 18)
+                instance:drop(38, 18)
+                instance:drop(64, 18)
+            end
+            local update = instance.update
+            instance.update = function(self, dt, movement)
+                s.updates[#s.updates + 1] = dt
+                update(self, dt, movement)
+                if options.bossArt and self.boss then
+                    self.boss.x, self.boss.y = self.width / 2, 15
+                end
+            end
+            return instance
+        end,
+    }
     local ok, err = pcall(program)
     os, term, peripheral, fs, shell, keys, parallel, http =
         realOS, realTerm, realPeripheral, realFs, realShell, realKeys, realParallel, realHttp
     package.loaded["Libs.audio"] = previousAudio
+    package.loaded["game"] = previousGame
     if options.monochrome then
         assert(not ok and tostring(err):find("ordinateur avance", 1, true))
         assert(not s.cleared and not s.monitorAccessed)
@@ -196,6 +328,7 @@ local function simulate(options)
     end
     assert(ok, tostring(err))
     assert(s.frames >= 4 and s.titles.title and s.titles.game and s.titles.pause)
+    assert(s.timerFrames[2] == s.timerFrames[1], "le prochain timer doit commencer avant le rendu")
     assert(s.cleared and s.x == 2 and s.y == 3 and s.blink and not s.monitorAccessed)
     return s
 end
@@ -206,10 +339,41 @@ local missing = simulate({ speaker = true })
 assert(missing.titles.missing)
 local sound = simulate({ speaker = true, music = true, monitor = true })
 assert(sound.audio and sound.stopped)
+assert(#sound.notes > 0 and sound.notes[1].duringMusic)
+local soundEvents = simulate({ speaker = true, music = true, sounds = true })
+local instruments = {}
+for _, note in ipairs(soundEvents.notes) do instruments[note.instrument] = true end
+assert(instruments.snare and instruments.basedrum and instruments.bass and instruments.pling and instruments.bit)
+simulate({ speaker = true, music = true, notesBusy = true })
+local noNotes = simulate({ speaker = true, music = true, noNotes = true })
+assert(noNotes.titles.noNotes and noNotes.audio)
 local stream = simulate({ speaker = true, stream = true })
 assert(stream.audio and stream.stopped)
 local localFirst = simulate({ speaker = true, music = true, stream = true })
 assert(localFirst.audio)
+local slow = simulate({ slow = true })
+local total = 0
+for _, dt in ipairs(slow.updates) do
+    assert(dt <= 0.05)
+    total = total + dt
+end
+assert(total >= 0.25, "le retard doit etre simule par petits pas")
+local colors = simulate({ pickups = true })
+for i = 1, 3 do
+    assert(colors.pickupColors[i] and colors.hudColors[i], "couleur manquante pour l'arme " .. i)
+end
+local scenes = {}
+for level = 1, 3 do
+    local scene = simulate({ level = level })
+    assert(scene.image and not scenes[scene.image], "decor non distinct pour le niveau " .. level)
+    scenes[scene.image] = true
+end
+local bossImages = {}
+for kind = 1, 6 do
+    local scene = simulate({ level = 1, bossFinal = false, bossArt = kind })
+    assert(scene.image and not bossImages[scene.image], "boss non distinct : " .. kind)
+    bossImages[scene.image] = true
+end
 simulate({ small = true, monitor = true })
 simulate({ speaker = true, music = true, audioError = true, monitor = true })
 simulate({ monochrome = true, monitor = true })
