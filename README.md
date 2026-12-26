@@ -3,6 +3,9 @@
 La [MEGADEMO](MEGADEMO/README.md) est une animation indépendante pour un mur
 de moniteurs 4 × 3, avec musique sur haut-parleur.
 
+Le [shoot'em up Battle Squadron](BATTLESQUADRON/README.md) propose trois
+niveaux, des boss, plusieurs armes et une bande-son sur haut-parleur.
+
 Des [bibliothèques réutilisables](Libs/README.md) pour graphismes, sprites,
 animations, entrées, interfaces, audio DFPWM, assets et particules sont
 disponibles pour les jeux et démos CC: Tweaked.
