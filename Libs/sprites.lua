@@ -17,7 +17,13 @@ function sprites.new(rows)
         if type(row) ~= "string" or #row ~= width or row:find("[^0-9a-f%.]") then
             error("Les lignes du sprite doivent avoir la meme largeur et contenir 0-9, a-f ou '.'.", 2)
         end
-        image[y] = row
+        for x = 1, width do
+            local color = row:sub(x, x)
+            if color ~= "." then
+                local n = #image
+                image[n + 1], image[n + 2], image[n + 3] = x - 1, y - 1, color
+            end
+        end
     end
     local sprite = {}
 
@@ -30,11 +36,8 @@ function sprites.new(rows)
             error("Un canvas avec setPixel est requis.", 2)
         end
         x, y = coordinate(x), coordinate(y)
-        for row = 1, height do
-            for column = 1, width do
-                local color = image[row]:sub(column, column)
-                if color ~= "." then canvas:setPixel(x + column - 1, y + row - 1, color) end
-            end
+        for i = 1, #image, 3 do
+            canvas:setPixel(x + image[i], y + image[i + 1], image[i + 2])
         end
     end
 

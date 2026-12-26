@@ -177,6 +177,22 @@ Exécutez-la dans un côté de `parallel.waitForAny` pour la faire cohabiter ave
 une boucle de jeu. `audio.stop(speaker)` arrête le périphérique ; Ctrl+T
 interrompt la lecture et ferme la source.
 
+L'option facultative `yield` accepte une fonction appelée entre des portions
+de 1 Kio du décodage. Le même décodeur est conservé et les échantillons sont
+rassemblés avant l'envoi au haut-parleur : les blocs audio restent de 16 Kio.
+Dans une boucle `parallel`, cette fonction peut rendre la main aux autres
+coroutines, par exemple :
+
+```lua
+yield = function()
+    os.queueEvent("audio_decode_yield")
+    os.pullEvent("audio_decode_yield")
+end
+```
+
+Sans cette option, chaque bloc est décodé en une fois comme auparavant.
+La fonction est responsable de son propre mécanisme de reprise.
+
 Convertissez les MP3 **avant le jeu** en DFPWM et distribuez le fichier
 résultant. N'effectuez pas cette conversion sur l'ordinateur CC: Tweaked. Une
 connexion HTTP fournit un flux, pas un lecteur MP3 ni une garantie de débit

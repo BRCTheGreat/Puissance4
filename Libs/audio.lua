@@ -45,11 +45,14 @@ local function validate(speaker, source, options)
     if options.loop ~= nil and type(options.loop) ~= "boolean" then
         error("L'option loop doit etre un booleen.", 3)
     end
-    return volume, options.loop or false
+    if options.yield ~= nil and type(options.yield) ~= "function" then
+        error("L'option yield doit etre une fonction.", 3)
+    end
+    return volume, options.loop or false, options.yield
 end
 
 function audio.play(speaker, source, options)
-    local volume, loop = validate(speaker, source, options)
+    local volume, loop, yieldDecode = validate(speaker, source, options)
     if type(os.pullEvent) ~= "function" or type(peripheral.getName) ~= "function" then
         error("Les API d'evenements et de peripheriques sont requises pour lire l'audio.", 2)
     end
@@ -67,7 +70,19 @@ function audio.play(speaker, source, options)
                 local chunk = currentSource.read(16 * 1024)
                 if not chunk or #chunk == 0 then break end
                 played = true
-                local samples = decoder(chunk)
+                local samples
+                if yieldDecode and #chunk > 1024 then
+                    samples = {}
+                    local length = 0
+                    for offset = 1, #chunk, 1024 do
+                        local part = decoder(chunk:sub(offset, offset + 1023))
+                        for i = 1, #part do samples[length + i] = part[i] end
+                        length = length + #part
+                        if offset + 1024 <= #chunk then yieldDecode() end
+                    end
+                else
+                    samples = decoder(chunk)
+                end
                 local accepted = speaker.playAudio(samples, volume)
                 while not accepted do
                     repeat

@@ -71,6 +71,19 @@ for i, design in ipairs(bossDesigns) do
         half = half:gsub("#", design[1]):gsub("%%", design[2])
         rows[j] = half .. half:sub(1, 10):reverse()
     end
+    if i % 2 == 0 then
+        local enlarged = {}
+        for y = 1, 15 do
+            local source = rows[math.floor((y - 1) * 9 / 15) + 1]
+            local line = {}
+            for x = 1, 33 do
+                local column = math.floor((x - 1) * 21 / 33) + 1
+                line[x] = source:sub(column, column)
+            end
+            enlarged[y] = table.concat(line)
+        end
+        rows = enlarged
+    end
     bosses[i] = sprites.new(rows)
 end
 local scenery = {
@@ -148,7 +161,9 @@ local function run()
                 shotSprites[s.weapon]:draw(canvas, s.x - offset, s.y - (s.weapon == 2 and 1 or 2))
             end
             for _, e in ipairs(g.enemies) do enemy:draw(canvas, e.x - 3, e.y - 3) end
-            if g.boss then bosses[g.boss.kind]:draw(canvas, g.boss.x - 10, g.boss.y - 4) end
+            if g.boss then
+                bosses[g.boss.kind]:draw(canvas, g.boss.x - (g.boss.w - 1) / 2, g.boss.y - (g.boss.h - 1) / 2)
+            end
             for _, b in ipairs(g.bullets) do
                 canvas:setPixel(b.x, b.y, "e")
                 canvas:setPixel(b.x, b.y + 1, "1")
@@ -255,7 +270,15 @@ end
 
 local ok, err = pcall(function()
     if musicAvailable then
-        parallel.waitForAny(run, function() audio.play(speaker, musicPath, { volume = 2, loop = true }) end)
+        parallel.waitForAny(run, function()
+            audio.play(speaker, musicPath, {
+                volume = 2, loop = true,
+                yield = function()
+                    os.queueEvent("battlesquadron_audio_yield")
+                    os.pullEvent("battlesquadron_audio_yield")
+                end,
+            })
+        end)
     else
         run()
     end

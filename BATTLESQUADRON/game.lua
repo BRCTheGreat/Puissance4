@@ -61,9 +61,10 @@ function game.new(width, height)
     function g:spawnBoss(final)
         local kind = (self.level - 1) * 2 + (final and 2 or 1)
         local spec = bossTypes[kind]
-        local hp = (final and 75 or 40) + self.level * (final and 28 or 14)
+        local hp = final and (240 + self.level * 120) or (40 + self.level * 14)
         self.boss = {
-            x = self.width / 2, y = 12, w = 21, h = 9, kind = kind, name = spec.name,
+            x = self.width / 2, y = 12, w = final and 33 or 21, h = final and 15 or 9,
+            kind = kind, name = spec.name,
             hp = hp, maxHp = hp, age = 0, fireTime = 1, final = final,
             entrance = animation.tween(-8, 15, 2, "outCubic"),
         }
@@ -170,23 +171,24 @@ function game.new(width, height)
             if b.fireTime <= 0 and b.age >= 2 then
                 local speed = 16 + self.level * 2
                 local aimed = clamp((p.x - b.x) * 0.45, -20, 20)
+                local muzzle = b.y + b.h / 2
                 if b.kind == 1 then
-                    for n = -1, 1 do enemyBullet(b.x, b.y + 4, n * 8, speed) end
+                    for n = -1, 1 do enemyBullet(b.x, muzzle, n * 8, speed) end
                 elseif b.kind == 2 then
-                    for n = -2, 2 do enemyBullet(b.x, b.y + 4, n * 8, speed) end
+                    for n = -2, 2 do enemyBullet(b.x, muzzle, n * 8, speed) end
                 elseif b.kind == 3 then
-                    for n = -1, 1 do enemyBullet(b.x, b.y + 4, aimed + n * 7, speed + 3) end
+                    for n = -1, 1 do enemyBullet(b.x, muzzle, aimed + n * 7, speed + 3) end
                 elseif b.kind == 4 then
                     local sweep = math.sin(b.age * 2) * 12
-                    for n = -2, 2 do enemyBullet(b.x, b.y + 4, sweep + n * 6, speed) end
+                    for n = -2, 2 do enemyBullet(b.x, muzzle, sweep + n * 6, speed) end
                 elseif b.kind == 5 then
                     for side = -1, 1, 2 do
-                        for n = -1, 1 do enemyBullet(b.x + side * 8, b.y + 3, n * 7 + side * 3, speed) end
+                        for n = -1, 1 do enemyBullet(b.x + side * 8, muzzle, n * 7 + side * 3, speed) end
                     end
                 else
-                    for n = -3, 3 do enemyBullet(b.x, b.y + 4, n * 7, speed) end
-                    enemyBullet(b.x - 6, b.y + 3, aimed - 4, speed + 5)
-                    enemyBullet(b.x + 6, b.y + 3, aimed + 4, speed + 5)
+                    for n = -3, 3 do enemyBullet(b.x, muzzle, n * 7, speed) end
+                    enemyBullet(b.x - 6, muzzle, aimed - 4, speed + 5)
+                    enemyBullet(b.x + 6, muzzle, aimed + 4, speed + 5)
                 end
                 b.fireTime = bossTypes[b.kind].interval
             end

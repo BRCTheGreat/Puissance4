@@ -212,6 +212,7 @@ assert(stopped == 1)
 assert(not pcall(function() audio.play(speaker, "", {}) end))
 assert(not pcall(function() audio.play(speaker, "music.dfpwm", { volume = 4 }) end))
 assert(not pcall(function() audio.play(speaker, "music.dfpwm", false) end))
+assert(not pcall(function() audio.play(speaker, "music.dfpwm", { yield = true }) end))
 
 local failedClosed = 0
 http.get = function()
@@ -250,6 +251,60 @@ local loopOk, loopError = pcall(function() audio.play(speaker, "music.dfpwm", { 
 assert(not loopOk and loopOpened == 2 and loopClosed == 2,
     tostring(loopOpened) .. "/" .. tostring(loopClosed) .. " " .. tostring(loopError))
 assert(stopped == 2)
+
+local data = string.rep("abc", 5461) .. "d"
+local partSizes, yields, streamClosed, decoderCount = {}, 0, 0, 0
+package.loaded["cc.audio.dfpwm"] = {
+    make_decoder = function()
+        decoderCount = decoderCount + 1
+        return function(chunk)
+            partSizes[#partSizes + 1] = #chunk
+            local samples = {}
+            for i = 1, #chunk do samples[i] = chunk:byte(i) end
+            return samples
+        end
+    end,
+}
+fs.open = function()
+    local read = false
+    return {
+        read = function(size)
+            assert(size == 16 * 1024)
+            if read then return nil end
+            read = true
+            return data
+        end,
+        close = function() streamClosed = streamClosed + 1 end,
+    }
+end
+busy, submitted = false, {}
+events = { { "speaker_audio_empty", "speaker_0" } }
+local worker = coroutine.create(function()
+    audio.play(speaker, "music.dfpwm", {
+        volume = 2,
+        yield = function()
+            yields = yields + 1
+            coroutine.yield("frame")
+        end,
+    })
+end)
+local frames = 0
+while coroutine.status(worker) ~= "dead" do
+    local ok, event = coroutine.resume(worker)
+    assert(ok, tostring(event))
+    if coroutine.status(worker) ~= "dead" then
+        assert(event == "frame")
+        frames = frames + 1
+    end
+end
+assert(decoderCount == 1 and #partSizes == 16 and yields == 15 and frames == 15)
+assert(#submitted == 1 and #submitted[1] == #data)
+for i = 1, #data do assert(submitted[1][i] == data:byte(i)) end
+assert(streamClosed == 1)
+local interrupted = pcall(function()
+    audio.play(speaker, "music.dfpwm", { volume = 2, yield = function() error("Terminated", 0) end })
+end)
+assert(not interrupted and streamClosed == 2)
 os, fs, http, peripheral = previousOs, previousFs, previousHttp, previousPeripheral
 package.loaded["cc.audio.dfpwm"] = previousDecoder
 

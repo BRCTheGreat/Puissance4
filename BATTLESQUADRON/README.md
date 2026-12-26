@@ -12,6 +12,9 @@ silhouettes et aux tirs distincts :
 2. Monde océanique : **Raider** et **Manta**.
 3. Zone volcanique : **Bastion** et **Overlord**.
 
+Les boss de fin sont plus grands et plus résistants que les boss de
+milieu de niveau.
+
 ## Installation
 
 - CC: Tweaked 1.100 ou plus récent et un ordinateur **avancé** couleur dont
@@ -85,8 +88,9 @@ sur votre ordinateur hôte, avec FFmpeg :
 ffmpeg -i "Battle Squadron - Ingame Theme (AMIGA OST).mp3" -map 0:a:0 -ac 1 -ar 48000 -c:a dfpwm -f dfpwm BATTLESQUADRON/music.dfpwm
 ```
 
-Le rendu et la musique partagent les ressources du serveur : leur fluidité
-dépend notamment de la taille de l'écran et des performances disponibles. Le
+Le décodage de la musique est réparti entre les images pour limiter les
+pauses. Le rendu et la musique partagent néanmoins les ressources du serveur :
+leur fluidité dépend notamment de la taille de l'écran et des performances disponibles. Le
 jeu limite le retard rattrapé après une longue interruption pour conserver des
 collisions fiables ; il peut donc ralentir si le serveur est surchargé.
 Le jeu restaure les réglages de l'écran à la sortie, y compris après Ctrl+T.

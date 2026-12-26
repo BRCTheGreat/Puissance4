@@ -91,11 +91,17 @@ assert(g.kills == 2 and g.score == 200 and #g.enemies == 1 and g.enemies[1].x ==
 
 local patterns, names = {}, {}
 for level = 1, 3 do
+    local middle
     for _, final in ipairs({ false, true }) do
         local bossGame = game.new(78, 57)
         bossGame.level = level
         bossGame:spawnBoss(final)
         local boss = bossGame.boss
+        if final then
+            assert(boss.w > middle.w and boss.h > middle.h and boss.maxHp >= middle.maxHp * 3)
+        else
+            middle = boss
+        end
         assert(boss.kind == (level - 1) * 2 + (final and 2 or 1))
         assert(not names[boss.name] and bossGame.sounds.boss)
         names[boss.name] = true
@@ -111,6 +117,19 @@ for level = 1, 3 do
         patterns[signature] = true
     end
 end
+
+local finalFight = game.new(52, 48)
+finalFight.level = 3
+finalFight:spawnBoss(true)
+for _ = 1, 1600 do
+    if finalFight.state == "victory" then break end
+    local boss = finalFight.boss
+    assert(boss.x - (boss.w - 1) / 2 >= 1 and boss.x + (boss.w - 1) / 2 <= finalFight.width)
+    finalFight.player.x, finalFight.player.invulnerable = boss.x, 10
+    finalFight.bullets = {}
+    finalFight:update(0.05)
+end
+assert(finalFight.state == "victory", "le boss final doit rester battable avec le laser de base")
 
 g = game.new(78, 57)
 for level = 1, 3 do
@@ -166,7 +185,9 @@ local function simulate(options)
         if s.x == 1 and s.y == 1 and #text == s.width then s.frames = s.frames + 1 end
         if s.started and s.x == 1 and #text == s.width and not s.image then
             s.imageRows = s.imageRows or {}
+            s.rawRows = s.rawRows or {}
             s.imageRows[s.y] = text .. fg .. bg
+            s.rawRows[s.y] = { text, fg, bg }
             if s.y == s.height then s.image = table.concat(s.imageRows) end
         end
         if text:find("BATTLE SQUADRON", 1, true) then s.titles.title = true end
@@ -227,6 +248,7 @@ local function simulate(options)
     }
     os = {
         clock = function() return s.time end,
+        queueEvent = function(name) table.insert(events, 1, { name }) end,
         startTimer = function()
             s.timer = s.timer + 1
             s.timerFrames[s.timer] = s.frames
@@ -245,9 +267,10 @@ local function simulate(options)
         play = function(device, path, config)
             local expected = options.music and "BATTLESQUADRON/music.dfpwm"
                 or "https://raw.githubusercontent.com/BRCTheGreat/Puissance4/main/BATTLESQUADRON/music.dfpwm"
-            assert(device == speaker and path == expected and config.loop)
+            assert(device == speaker and path == expected and config.loop and type(config.yield) == "function")
             s.audio = true
             if options.audioError then error("erreur audio") end
+            if options.checkYield then config.yield(); s.audioYielded = true end
             while true do os.pullEvent("speaker_audio_empty") end
         end,
         stop = function(device) device.stop() end,
@@ -287,7 +310,7 @@ local function simulate(options)
                 instance.spawnTime, instance.fireTime = 100, 100
             end
             if options.bossFinal ~= nil then
-                instance:spawnBoss(options.bossFinal)
+                instance:spawnBoss(options.bossArt and options.bossArt % 2 == 0 or options.bossFinal)
                 instance.boss.age = 2
                 if options.bossArt then instance.boss.kind = options.bossArt end
             end
@@ -340,6 +363,8 @@ assert(missing.titles.missing)
 local sound = simulate({ speaker = true, music = true, monitor = true })
 assert(sound.audio and sound.stopped)
 assert(#sound.notes > 0 and sound.notes[1].duringMusic)
+local yieldingAudio = simulate({ speaker = true, music = true, checkYield = true })
+assert(yieldingAudio.audioYielded and yieldingAudio.stopped)
 local soundEvents = simulate({ speaker = true, music = true, sounds = true })
 local instruments = {}
 for _, note in ipairs(soundEvents.notes) do instruments[note.instrument] = true end
@@ -374,6 +399,30 @@ for kind = 1, 6 do
     assert(scene.image and not bossImages[scene.image], "boss non distinct : " .. kind)
     bossImages[scene.image] = true
 end
+local background = simulate({ level = 1 })
+local middleImage = simulate({ level = 1, bossFinal = false, bossArt = 1 })
+local finalImage = simulate({ level = 1, bossFinal = true, bossArt = 2 })
+local function bossBounds(image)
+    local left, right, top, bottom = 51, 0, 19, 0
+    for y = 1, 19 do
+        for x = 1, 51 do
+            local changed = false
+            for layer = 1, 3 do
+                if image.rawRows[y][layer]:sub(x, x) ~= background.rawRows[y][layer]:sub(x, x) then
+                    changed = true
+                end
+            end
+            if changed then
+                left, right = math.min(left, x), math.max(right, x)
+                top, bottom = math.min(top, y), math.max(bottom, y)
+            end
+        end
+    end
+    return right - left + 1, bottom - top + 1
+end
+local middleWidth, middleHeight = bossBounds(middleImage)
+local finalWidth, finalHeight = bossBounds(finalImage)
+assert(finalWidth > middleWidth and finalHeight > middleHeight, "le boss final doit etre visiblement plus gros")
 simulate({ small = true, monitor = true })
 simulate({ speaker = true, music = true, audioError = true, monitor = true })
 simulate({ monochrome = true, monitor = true })

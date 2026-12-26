@@ -1,7 +1,9 @@
 local graphics = {}
+local validColors = {}
+for color in ("0123456789abcdef"):gmatch(".") do validColors[color] = true end
 
 local function checkColor(color)
-    if type(color) ~= "string" or not color:match("^[0-9a-f]$") then
+    if type(color) ~= "string" or not validColors[color] then
         error("La couleur doit etre un chiffre blit de 0 a 9 ou de a a f.", 3)
     end
 end
@@ -72,24 +74,40 @@ function graphics.new(target, background)
                 if a == b and a == c and a == d and a == e and a == f then
                     chars[cx], foreground[cx], backgroundColors[cx] = " ", a, a
                 else
-                    local samples = { a, b, c, d, e, f }
-                    local counts, first, second = {}, a, nil
-                    for i = 1, 6 do counts[samples[i]] = (counts[samples[i]] or 0) + 1 end
-                    for i = 1, 6 do
-                        local color = samples[i]
-                        if counts[color] > counts[first] then first = color end
-                    end
-                    for i = 1, 6 do
-                        local color = samples[i]
-                        if color ~= first and (not second or counts[color] > counts[second]) then
-                            second = color
+                    local other = b ~= a and b or c ~= a and c or d ~= a and d
+                        or e ~= a and e or f
+                    local first, second, bits
+                    if (b == a or b == other) and (c == a or c == other)
+                        and (d == a or d == other) and (e == a or e == other)
+                        and (f == a or f == other) then
+                        local count = (b == other and 1 or 0) + (c == other and 1 or 0)
+                            + (d == other and 1 or 0) + (e == other and 1 or 0) + (f == other and 1 or 0)
+                        first, second = a, other
+                        if count > 3 then first, second = other, a end
+                        bits = (a == second and 1 or 0) + (b == second and 2 or 0)
+                            + (c == second and 4 or 0) + (d == second and 8 or 0)
+                            + (e == second and 16 or 0)
+                    else
+                        local samples = { a, b, c, d, e, f }
+                        local counts = {}
+                        first = a
+                        for i = 1, 6 do counts[samples[i]] = (counts[samples[i]] or 0) + 1 end
+                        for i = 1, 6 do
+                            local color = samples[i]
+                            if counts[color] > counts[first] then first = color end
+                        end
+                        for i = 1, 6 do
+                            local color = samples[i]
+                            if color ~= first and (not second or counts[color] > counts[second]) then
+                                second = color
+                            end
+                        end
+                        bits = 0
+                        for i = 1, 5 do
+                            if samples[i] == second then bits = bits + 2 ^ (i - 1) end
                         end
                     end
-                    local bits = 0
-                    for i = 1, 5 do
-                        if samples[i] == second then bits = bits + 2 ^ (i - 1) end
-                    end
-                    if samples[6] == second then
+                    if f == second then
                         bits, first, second = 31 - bits, second, first
                     end
                     chars[cx] = string.char(128 + bits)

@@ -41,6 +41,32 @@ for mask = 0, 63 do
     end
 end
 
+local palette = { "f", "e", "a" }
+for pattern = 0, 3 ^ 6 - 1 do
+    local samples, counts, value = {}, {}, pattern
+    canvas:clear("f")
+    for bit = 0, 5 do
+        local color = palette[value % 3 + 1]
+        value = math.floor(value / 3)
+        samples[bit + 1] = color
+        counts[color] = (counts[color] or 0) + 1
+        canvas:setPixel(bit % 2 + 1, math.floor(bit / 2) + 1, color)
+    end
+    local first, second = samples[1], nil
+    for _, color in ipairs(samples) do
+        if counts[color] > counts[first] then first = color end
+    end
+    for _, color in ipairs(samples) do
+        if color ~= first and (not second or counts[color] > counts[second]) then second = color end
+    end
+    canvas:render()
+    for bit = 0, 5 do
+        local color = samples[bit + 1]
+        local expected = (color == first or color == second) and color or first
+        assert(displayed(bit % 2 + 1, math.floor(bit / 2) + 1) == expected)
+    end
+end
+
 canvas:clear("f")
 canvas:setPixel(1, 1, "e")
 canvas:setPixel(2, 1, "e")
@@ -56,6 +82,13 @@ assert(not pcall(function() graphics.new(target, false) end))
 
 local sprite = sprites.new({ "e.", ".a" })
 local other = sprites.new({ "0" })
+local rowsToCopy = { ".e", "a." }
+local sparse = sprites.new(rowsToCopy)
+rowsToCopy[1] = "ff"
+canvas:clear("f")
+sparse:draw(canvas, 1, 1)
+assert(canvas:getPixel(1, 1) == "f" and canvas:getPixel(2, 1) == "e")
+assert(canvas:getPixel(1, 2) == "a" and canvas:getPixel(2, 2) == "f")
 w, h = sprite:getSize()
 assert(w == 2 and h == 2)
 canvas:clear("f")
