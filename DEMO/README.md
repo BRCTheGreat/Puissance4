@@ -14,9 +14,9 @@ Sur un ordinateur **avancé** CC: Tweaked avec l'API HTTP activée :
 wget run https://raw.githubusercontent.com/BRCTheGreat/Puissance4/main/DEMO/install.lua
 ```
 
-Cette commande télécharge la démo et ses deux bibliothèques dans un nouveau
-répertoire `DEMO`, puis la lance. Elle nécessite que ces fichiers aient été
-publiés sur la branche `main`. L'installateur refuse de remplacer un
+Cette commande télécharge la démo et les bibliothèques de `Libs` dans un
+nouveau répertoire `DEMO`, puis la lance. Elle nécessite que ces fichiers
+aient été publiés sur la branche `main`. L'installateur refuse de remplacer un
 répertoire `DEMO` existant ; en cas d'erreur d'écriture, une installation
 partielle peut rester dans ce répertoire.
 
@@ -52,6 +52,8 @@ Libs/sprites.lua
 ```
 
 Depuis ce répertoire, exécutez `DEMO/demo`. Le programme accepte aussi une
-copie de `Libs` dans `DEMO`, comme celle créée par l'installateur.
+copie de `Libs` dans `DEMO`, comme celle créée par l'installateur. La démo
+utilise `graphics` et `sprites` ; les autres modules sont disponibles pour
+vos propres programmes.
 La fréquence et la fidélité des couleurs dépendent du serveur, de la taille
 de l'écran et des limites de deux couleurs par caractère du terminal.

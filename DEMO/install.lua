@@ -9,6 +9,12 @@ local files = {
     { source = "DEMO/demo.lua", target = fs.combine(destination, "demo.lua") },
     { source = "Libs/graphics.lua", target = fs.combine(destination, "Libs/graphics.lua") },
     { source = "Libs/sprites.lua", target = fs.combine(destination, "Libs/sprites.lua") },
+    { source = "Libs/animation.lua", target = fs.combine(destination, "Libs/animation.lua") },
+    { source = "Libs/input.lua", target = fs.combine(destination, "Libs/input.lua") },
+    { source = "Libs/ui.lua", target = fs.combine(destination, "Libs/ui.lua") },
+    { source = "Libs/audio.lua", target = fs.combine(destination, "Libs/audio.lua") },
+    { source = "Libs/assets.lua", target = fs.combine(destination, "Libs/assets.lua") },
+    { source = "Libs/effects.lua", target = fs.combine(destination, "Libs/effects.lua") },
 }
 
 for _, file in ipairs(files) do

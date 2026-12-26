@@ -19,6 +19,13 @@ relativement au programme.
 - Gérer les périphériques absents et restaurer les réglages modifiés en sortie.
   Ne pas supposer que HTTP ou un haut-parleur est disponible.
 - Pour l'audio, CC: Tweaked décode le DFPWM ; ne pas supposer qu'il lit le MP3
-  nativement. Aucune bibliothèque audio de ce dépôt n'est encore disponible.
+  nativement. `Libs.audio` lit les fichiers DFPWM locaux ou les flux HTTP(S)
+  par blocs ; sa lecture est bloquante, donc utiliser `parallel` pour la
+  combiner au jeu.
+- Utiliser `Libs.animation` pour interpoler selon un temps explicite,
+  `Libs.input` pour conserver l'état des touches/boutons pendant les
+  événements, `Libs.ui` pour les widgets texte, `Libs.assets` pour mettre les
+  sprites fichiers en cache, et `Libs.effects` pour les particules. Laisser le
+  programme contrôler sa boucle d'événements.
 - Tester les changements avec les tests Lua existants et documenter les API ou
   contraintes ajoutées. Ne pas promettre une fréquence d'images garantie.

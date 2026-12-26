@@ -139,8 +139,21 @@ local function installDemo(options)
 end
 
 state = installDemo()
-assert(state.downloads == 3 and state.directories == 1 and state.launched)
+assert(state.downloads == 9 and state.directories == 1 and state.launched)
 local installedFiles = state.files
+for _, path in ipairs({
+    "DEMO/demo.lua",
+    "DEMO/Libs/graphics.lua",
+    "DEMO/Libs/sprites.lua",
+    "DEMO/Libs/animation.lua",
+    "DEMO/Libs/input.lua",
+    "DEMO/Libs/ui.lua",
+    "DEMO/Libs/audio.lua",
+    "DEMO/Libs/assets.lua",
+    "DEMO/Libs/effects.lua",
+}) do
+    assert(installedFiles[path] and #installedFiles[path] > 0, "Fichier non installe : " .. path)
+end
 local savedRequire, savedPath = require, package.path
 local function testLayout(files)
     package.path = "?.lua;?/init.lua"
