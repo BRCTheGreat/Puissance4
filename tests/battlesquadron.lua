@@ -20,10 +20,10 @@ for _ = 1, 3 do
     g:update(0.01)
 end
 assert(g.power[3] == 3 and g.power[1] == 2 and g.power[2] == 2)
-local expectedShots = { { 1, 2, 3 }, { 3, 5, 7 }, { 1, 1, 1 } }
+local expectedShots = { { 1, 2, 3 }, { 3, 5, 7 }, { 1, 2, 3 } }
 for weapon = 1, 3 do
     g:selectWeapon(weapon)
-    local oldDamage, oldSplash = 0, 0
+    local oldDamage = 0
     for level = 1, 3 do
         g.power[weapon], g.shots = level, {}
         g:fire()
@@ -35,8 +35,7 @@ for weapon = 1, 3 do
         elseif weapon == 2 then
             assert(g.shots[1].vx < 0 and g.shots[#g.shots].vx > 0 and not g.shots[1].splash)
         else
-            assert(g.shots[1].splash > oldSplash)
-            oldSplash = g.shots[1].splash
+            assert(g.shots[1].vx == 0 and g.shots[1].vy < 0 and not g.shots[1].splash)
         end
         oldDamage = g.shots[1].damage
     end
@@ -74,7 +73,61 @@ assert(#g.pickups == 1 and g.pickups[1].weapon == 1)
 g:drop(20, 20)
 g:drop(20, 20)
 g:drop(20, 20)
-assert(g.pickups[2].weapon == 2 and g.pickups[3].weapon == 3 and g.pickups[4].weapon == 1)
+g:drop(20, 20)
+g:drop(20, 20)
+assert(g.pickups[2].weapon == 2 and g.pickups[3].weapon == 3)
+assert(g.pickups[4].kind == "speed" and g.pickups[5].kind == "module" and g.pickups[6].weapon == 1)
+
+g = game.new(200, 150)
+g.fireTime, g.spawnTime = 100, 100
+local startX = g.player.x
+g:update(0.1, { right = true })
+assert(math.abs(g.player.x - startX - 2.7) < 0.001)
+for level = 2, 4 do
+    g.pickups = { { x = g.player.x, y = g.player.y, w = 7, h = 7, kind = "speed" } }
+    g:update(0)
+    assert(g.speedLevel == math.min(level, 3) and g.sounds.pickup)
+    if level == 2 then
+        startX = g.player.x
+        g:update(0.1, { right = true })
+        assert(math.abs(g.player.x - startX - 3.3) < 0.001)
+    end
+end
+startX = g.player.x
+g:update(0.1, { right = true })
+assert(math.abs(g.player.x - startX - 3.9) < 0.001)
+local startY = g.player.y
+startX = g.player.x
+g:update(0.1, { right = true, up = true })
+local dx, dy = g.player.x - startX, g.player.y - startY
+assert(math.abs(math.sqrt(dx * dx + dy * dy) - 3.9) < 0.001)
+
+g.pickups = { { x = g.player.x, y = g.player.y, w = 7, h = 7, kind = "module" } }
+g:update(0)
+assert(g.satellite and g.sounds.pickup)
+local module = g.satellite
+local moduleX, moduleY = module.x, module.y
+g:update(0.2)
+assert(module.x ~= moduleX or module.y ~= moduleY, "le satellite doit tourner")
+g.pickups = { { x = g.player.x, y = g.player.y, w = 7, h = 7, kind = "module" } }
+g:update(0)
+assert(g.satellite == module, "un deuxieme bonus ne doit pas creer de satellite")
+g.player.invulnerable = 0
+g.bullets = { { x = module.x, y = module.y, vx = 0, vy = 0, w = 3, h = 3 } }
+g:update(0)
+assert(#g.bullets == 0 and g.lives == 3 and g.sounds.shield)
+local futureTime = g.time + 0.05
+local interceptX = g.player.x + math.cos(futureTime * 2.2) * 8
+local interceptY = math.min(g.height - 5, g.player.y + math.sin(futureTime * 2.2) * 8)
+g.bullets = { { x = interceptX, y = interceptY - 1, vx = 0, vy = 20, w = 3, h = 3 } }
+g:update(0.05)
+assert(#g.bullets == 0 and g.lives == 3, "le satellite doit intercepter les tirs en mouvement")
+g.bullets = { { x = g.player.x, y = g.player.y, vx = 0, vy = 0, w = 3, h = 3 } }
+g:update(0)
+assert(g.lives == 2 and g.satellite == module and g.speedLevel == 3)
+assert(math.abs(module.x - g.player.x) <= 8 and math.abs(module.y - g.player.y) <= 8)
+g:resize(52, 48)
+assert(module.x >= 3 and module.x <= 50 and module.y >= 12 and module.y <= 43)
 
 g = game.new(78, 57)
 g:selectWeapon(3)
@@ -87,7 +140,79 @@ g.enemies = {
     { x = 45, y = 20, origin = 45, age = 0, kind = 0, hp = 5, w = 7, h = 5, fireTime = 100 },
 }
 g:update(0)
-assert(g.kills == 2 and g.score == 200 and #g.enemies == 1 and g.enemies[1].x == 45)
+assert(g.kills == 1 and g.score == 100 and #g.enemies == 2 and g.enemies[1].x == 26)
+
+g = game.new(100, 90)
+g:selectWeapon(3)
+g:fire()
+g.fireTime, g.spawnTime = 100, 100
+local missile = g.shots[1]
+missile.x, missile.y = 25, 65
+g.enemies = { { x = 65, y = 25, origin = 65, age = 0, kind = 0, hp = 100,
+    w = 7, h = 5, fireTime = 100 } }
+g:update(0.05)
+assert(missile.vx > 0 and missile.vy < 0, "le missile doit virer vers l'ennemi")
+assert(math.abs(math.sqrt(missile.vx ^ 2 + missile.vy ^ 2) - 38) < 0.001)
+for _ = 1, 60 do
+    if #g.shots == 0 then break end
+    g:update(0.05)
+end
+assert(g.enemies[1].hp < 100, "le missile doit atteindre une cible en mouvement")
+
+g = game.new(100, 90)
+g:selectWeapon(3)
+g:fire()
+g.fireTime, g.spawnTime = 100, 100
+missile = g.shots[1]
+missile.x, missile.y = 50, 60
+g:update(0.05)
+assert(missile.vx == 0 and missile.vy == -38, "sans cible le missile continue tout droit")
+g.enemies = { { x = 25, y = 20, origin = 25, age = 0, kind = 0, hp = 100,
+    w = 7, h = 5, fireTime = 100 } }
+g:update(0.05)
+assert(missile.vx < 0)
+g.enemies = {}
+local vx, vy = missile.vx, missile.vy
+g:update(0.05)
+assert(missile.vx == vx and missile.vy == vy, "une cible disparue ne doit pas bloquer le missile")
+g.enemies = { { x = 80, y = 20, origin = 80, age = 0, kind = 0, hp = 100,
+    w = 7, h = 5, fireTime = 100 } }
+for _ = 1, 6 do g:update(0.05) end
+assert(missile.vx > vx, "le missile doit pouvoir changer de cible")
+
+g = game.new(100, 90)
+g:spawnBoss(false)
+g.boss.age, g.boss.fireTime = 2, 100
+g:selectWeapon(3)
+g:fire()
+g.fireTime = 100
+missile = g.shots[1]
+missile.x, missile.y = 15, 50
+g:update(0.05)
+assert(missile.vx > 0, "le missile doit aussi viser les boss")
+for _ = 1, 80 do
+    if #g.shots == 0 then break end
+    g:update(0.05)
+end
+assert(g.boss.hp < g.boss.maxHp, "le missile doit pouvoir toucher un boss")
+g:fire()
+missile = g.shots[1]
+missile.age, missile.x, missile.y, missile.vx, missile.vy = 4.5, 50, 60, 0, 0
+g:update(0.05)
+assert(#g.shots == 0, "les missiles ont une duree de vie limitee")
+
+g = game.new(100, 90)
+g:selectWeapon(3)
+g:fire()
+g.fireTime, g.spawnTime = 100, 100
+missile = g.shots[1]
+missile.x, missile.y = 50, 60
+g.enemies = {
+    { x = 25, y = 40, origin = 25, age = 0, kind = 0, hp = 100, w = 7, h = 5, fireTime = 100 },
+    { x = 80, y = 15, origin = 80, age = 0, kind = 0, hp = 100, w = 7, h = 5, fireTime = 100 },
+}
+g:update(0.05)
+assert(missile.vx < 0, "le missile doit privilegier la cible visible la plus proche")
 
 local patterns, names = {}, {}
 for level = 1, 3 do
@@ -145,7 +270,11 @@ for level = 1, 3 do
     g:update(0)
     assert(g.phase == "wave2" and not g.boss)
     assert(g.sounds.bossDeath)
-    assert(g.drops == dropsBefore + 1 and g.pickups[#g.pickups].weapon == (g.drops - 1) % 3 + 1)
+    local variant = (g.drops - 1) % 5 + 1
+    local pickup = g.pickups[#g.pickups]
+    assert(g.drops == dropsBefore + 1)
+    assert((variant <= 3 and pickup.weapon == variant)
+        or (variant == 4 and pickup.kind == "speed") or (variant == 5 and pickup.kind == "module"))
     g.phaseTime = 17.99
     g:update(0.02)
     assert(g.phase == "boss2" and g.boss.final)
@@ -198,17 +327,19 @@ local function simulate(options)
         if text:find("MUSIQUE ABSENTE", 1, true) then s.titles.missing = true end
         if text:find("SANS BRUITAGES", 1, true) then s.titles.noNotes = true end
         if s.y == 2 then
-            for i, label in ipairs({ "LAS", "DIV", "PLA" }) do
+            for i, label in ipairs({ "LAS", "DIV", "MIS" }) do
                 if text:find(label, 1, true) and fg:sub(1, 1) == game.weaponColors[i] then
                     s.hudColors[i] = true
                 end
             end
         end
         if options.pickups and s.started and s.x == 1 and #text == s.width and s.y >= 5 and s.y <= 8 then
-            for i, x in ipairs({ 14, 38, 64 }) do
+            local pickupColors = { game.weaponColors[1], game.weaponColors[2], game.weaponColors[3],
+                game.bonusColors.speed, game.bonusColors.module }
+            for i, x in ipairs({ 14, 30, 46, 62, 78 }) do
                 for column = math.floor((x - 3) / 2), math.ceil((x + 3) / 2) do
-                    if fg:sub(column, column) == game.weaponColors[i]
-                        or bg:sub(column, column) == game.weaponColors[i] then
+                    if fg:sub(column, column) == pickupColors[i]
+                        or bg:sub(column, column) == pickupColors[i] then
                         s.pickupColors[i] = true
                     end
                 end
@@ -321,6 +452,7 @@ local function simulate(options)
     end
     package.loaded["game"] = {
         weaponColors = game.weaponColors,
+        bonusColors = game.bonusColors,
         new = function(...)
             local instance = game.new(...)
             s.started = true
@@ -334,12 +466,25 @@ local function simulate(options)
                 if options.bossArt then instance.boss.kind = options.bossArt end
             end
             if options.sounds then
-                instance.sounds = { hit = true, bossDeath = true, boss = true, pickup = true, explosion = true }
+                instance.sounds = { hit = true, bossDeath = true, boss = true,
+                    pickup = true, explosion = true, shield = true }
             end
             if options.pickups then
                 instance:drop(14, 18)
-                instance:drop(38, 18)
-                instance:drop(64, 18)
+                instance:drop(30, 18)
+                instance:drop(46, 18)
+                instance:drop(62, 18)
+                instance:drop(78, 18)
+            end
+            if options.satellite then
+                instance.satellite = { x = 20, y = 30, w = 5, h = 5 }
+            end
+            if options.missile then
+                instance:selectWeapon(3)
+                instance:fire()
+                instance.shots[1].x, instance.shots[1].y = 30, 30
+                instance.shots[1].vx, instance.shots[1].vy = 0, 0
+                instance.fireTime, instance.spawnTime = 100, 100
             end
             if options.enemyShot then
                 instance.bullets = { {
@@ -352,6 +497,9 @@ local function simulate(options)
                 update(self, dt, movement)
                 if options.bossArt and self.boss then
                     self.boss.x, self.boss.y = self.width / 2, 15
+                end
+                if options.satellite and self.satellite then
+                    self.satellite.x, self.satellite.y = 20, 30
                 end
             end
             return instance
@@ -393,7 +541,8 @@ assert(yieldingAudio.audioYielded and yieldingAudio.stopped)
 local soundEvents = simulate({ speaker = true, music = true, sounds = true })
 local instruments = {}
 for _, note in ipairs(soundEvents.notes) do instruments[note.instrument] = true end
-assert(instruments.snare and instruments.basedrum and instruments.bass and instruments.pling and instruments.bit)
+assert(instruments.snare and instruments.basedrum and instruments.bass
+    and instruments.pling and instruments.bit and instruments.hat)
 simulate({ speaker = true, music = true, notesBusy = true })
 local noNotes = simulate({ speaker = true, music = true, noNotes = true })
 assert(noNotes.titles.noNotes and noNotes.audio)
@@ -412,6 +561,7 @@ local colors = simulate({ pickups = true })
 for i = 1, 3 do
     assert(colors.pickupColors[i] and colors.hudColors[i], "couleur manquante pour l'arme " .. i)
 end
+assert(colors.pickupColors[4] and colors.pickupColors[5], "couleur des nouveaux bonus manquante")
 local function displayed(scene, x, y)
     local cellX, cellY = math.ceil(x / 2), math.ceil(y / 3)
     local row = scene.rawRows[cellY]
@@ -421,6 +571,26 @@ local function displayed(scene, x, y)
         and math.floor((code - 128) / 2 ^ bit) % 2 == 1
     return row[on and 2 or 3]:sub(cellX, cellX)
 end
+local satelliteScene = simulate({ satellite = true })
+local visibleSatellite = 0
+for y = 28, 32 do
+    for x = 18, 22 do
+        if displayed(satelliteScene, x, y) == game.bonusColors.module then
+            visibleSatellite = visibleSatellite + 1
+        end
+    end
+end
+assert(visibleSatellite >= 5, "le satellite doit etre visible")
+local missileScene = simulate({ missile = true })
+local visibleMissile = 0
+for y = 28, 32 do
+    for x = 29, 31 do
+        if displayed(missileScene, x, y) == game.weaponColors[3] then
+            visibleMissile = visibleMissile + 1
+        end
+    end
+end
+assert(visibleMissile >= 4, "le missile violet doit etre visible")
 for level = 1, 3 do
     for dx = 0, 1 do
         for dy = 0, 2 do

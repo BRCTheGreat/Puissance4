@@ -92,23 +92,27 @@ local scenery = {
     sprites.new({ "..77777..", ".77e1e77.", "77e11e777", "7ee11ee77", ".7e11e77.", "..77777.." }),
 }
 local itemSprites = {}
-for i, color in ipairs(game.weaponColors) do
+local function itemSprite(color)
     local rows = { "..###..", ".#####.", "##...##", "##.0.##", "##...##", ".#####.", "..###.." }
     for j, row in ipairs(rows) do rows[j] = row:gsub("#", color) end
-    itemSprites[i] = sprites.new(rows)
+    return sprites.new(rows)
 end
+for i, color in ipairs(game.weaponColors) do itemSprites[i] = itemSprite(color) end
+for kind, color in pairs(game.bonusColors) do itemSprites[kind] = itemSprite(color) end
 local shotSprites = {
     sprites.new({ ".3.", ".3.", "333", ".3.", ".3." }),
     sprites.new({ ".1.", "111", ".1." }),
-    sprites.new({ ".aaa.", "aaaaa", "aa0aa", "aaaaa", ".aaa." }),
+    sprites.new({ ".a.", "aaa", "a0a", "aaa", ".1." }),
 }
+local satellite = sprites.new({ ".666.", "66066", "60006", "66066", ".666." })
 local enemyShot = sprites.new({ "555", "505", "505", "505", "555" })
-local weaponLabels = { "LAS", "DIV", "PLA" }
+local weaponLabels = { "LAS", "DIV", "MIS" }
 local soundSpecs = {
     { "hit", "snare", 0.8, 4, 0.25 },
     { "bossDeath", "basedrum", 1.2, 0, 0.5 },
     { "boss", "bass", 0.8, 3, 0.5 },
     { "pickup", "pling", 0.7, 20, 0.12 },
+    { "shield", "hat", 0.5, 15, 0.15 },
     { "explosion", "basedrum", 0.6, 8, 0.2 },
     { "fire", "bit", 0.25, 20, 0.25 },
 }
@@ -158,18 +162,18 @@ local function run()
         end
         if g then
             for _, s in ipairs(g.shots) do
-                local offset = s.weapon == 3 and 2 or 1
-                shotSprites[s.weapon]:draw(canvas, s.x - offset, s.y - (s.weapon == 2 and 1 or 2))
+                shotSprites[s.weapon]:draw(canvas, s.x - 1, s.y - (s.weapon == 2 and 1 or 2))
             end
             for _, e in ipairs(g.enemies) do enemy:draw(canvas, e.x - 3, e.y - 3) end
             if g.boss then
                 bosses[g.boss.kind]:draw(canvas, g.boss.x - (g.boss.w - 1) / 2, g.boss.y - (g.boss.h - 1) / 2)
             end
-            for _, item in ipairs(g.pickups) do itemSprites[item.weapon]:draw(canvas, item.x - 3, item.y - 3) end
+            for _, item in ipairs(g.pickups) do itemSprites[item.weapon or item.kind]:draw(canvas, item.x - 3, item.y - 3) end
             if g.player.invulnerable <= 0 or math.floor(g.time * 8) % 2 == 0 then
                 ship:draw(canvas, g.player.x - 3, g.player.y - 4)
             end
             particles:draw(canvas)
+            if g.satellite then satellite:draw(canvas, g.satellite.x - 2, g.satellite.y - 2) end
             for _, b in ipairs(g.bullets) do enemyShot:draw(canvas, b.x - 1, b.y - 2) end
         end
         canvas:render()
@@ -185,7 +189,8 @@ local function run()
                 ui.text(screen, 1, 3, g.boss.name .. " "
                     .. string.rep("#", filled) .. string.rep("-", barWidth - filled), "e", "f")
             end
-            ui.text(screen, 1, rows, "P PAUSE  ECHAP QUITTER", "8", "f")
+            ui.text(screen, 1, rows, string.format("VIT %d  MOD %s  P/ESC",
+                g.speedLevel, g.satellite and "ON" or "--"), "8", "f")
         end
         if mode == "title" then
             local y = math.floor(rows / 2) - 4

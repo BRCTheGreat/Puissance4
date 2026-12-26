@@ -2,6 +2,7 @@ local animation = require("Libs.animation")
 
 local game = {}
 game.weaponColors = { "3", "1", "a" }
+game.bonusColors = { speed = "4", module = "6" }
 local bossTypes = {
     { name = "SENTINEL", speed = 0.9, interval = 1.4 },
     { name = "DREADNOUGHT", speed = 0.7, interval = 1.25 },
@@ -17,11 +18,43 @@ local function hit(a, b)
         and math.abs(a.y - b.y) < (a.h + b.h) / 2
 end
 
+local function positionSatellite(g)
+    if not g.satellite then return end
+    g.satellite.x = clamp(g.player.x + math.cos(g.time * 2.2) * 8, 3, g.width - 2)
+    g.satellite.y = clamp(g.player.y + math.sin(g.time * 2.2) * 8, 12, g.height - 5)
+end
+
+local function guideMissile(g, shot, dt)
+    local target, closest
+    local boss = g.boss
+    if boss and boss.y + boss.h / 2 >= 5 and boss.y - boss.h / 2 <= g.height then
+        target = boss
+        closest = (boss.x - shot.x) ^ 2 + (boss.y - shot.y) ^ 2
+    end
+    for _, enemy in ipairs(g.enemies) do
+        if enemy.y + enemy.h / 2 >= 5 and enemy.y - enemy.h / 2 <= g.height then
+            local dx, dy = enemy.x - shot.x, enemy.y - shot.y
+            local distance = dx * dx + dy * dy
+            if not closest or distance < closest then target, closest = enemy, distance end
+        end
+    end
+    if not target or closest == 0 then return end
+    local speed = math.sqrt(shot.vx * shot.vx + shot.vy * shot.vy)
+    if speed == 0 then return end
+    local vx, vy = shot.vx / speed, shot.vy / speed
+    local distance = math.sqrt(closest)
+    local dx, dy = (target.x - shot.x) / distance, (target.y - shot.y) / distance
+    local angle = math.min(math.acos(clamp(vx * dx + vy * dy, -1, 1)), 4 * dt)
+    if vx * dy - vy * dx < 0 then angle = -angle end
+    local cosine, sine = math.cos(angle), math.sin(angle)
+    shot.vx, shot.vy = (vx * cosine - vy * sine) * speed, (vx * sine + vy * cosine) * speed
+end
+
 function game.new(width, height)
     local g = {
         width = width, height = height, time = 0, level = 1, phase = "wave1",
         phaseTime = 0, spawnTime = 0, spawned = 0, kills = 0, score = 0, lives = 3,
-        weapon = 1, power = { 1, 1, 1 }, drops = 0,
+        weapon = 1, power = { 1, 1, 1 }, speedLevel = 1, satellite = nil, drops = 0,
         shots = {}, enemies = {}, bullets = {}, pickups = {}, boss = nil,
         player = { x = width / 2, y = height - 10, w = 5, h = 5, invulnerable = 2 },
         fireTime = 0, state = "playing", explosions = {}, sounds = {},
@@ -31,6 +64,7 @@ function game.new(width, height)
         self.width, self.height = w, h
         self.player.x = clamp(self.player.x, 4, w - 3)
         self.player.y = clamp(self.player.y, 10, h - 5)
+        positionSatellite(self)
     end
 
     function g:selectWeapon(index)
@@ -39,9 +73,11 @@ function game.new(width, height)
 
     function g:drop(x, y)
         self.drops = self.drops + 1
-        self.pickups[#self.pickups + 1] = {
-            x = x, y = y, w = 7, h = 7, weapon = (self.drops - 1) % 3 + 1,
-        }
+        local variant = (self.drops - 1) % 5 + 1
+        local pickup = { x = x, y = y, w = 7, h = 7 }
+        if variant <= 3 then pickup.weapon = variant
+        else pickup.kind = variant == 4 and "speed" or "module" end
+        self.pickups[#self.pickups + 1] = pickup
     end
 
     function g:explode(x, y, large)
@@ -55,6 +91,7 @@ function game.new(width, height)
         self:explode(self.player.x, self.player.y, true)
         self.player.invulnerable = 2.5
         self.player.x, self.player.y = self.width / 2, self.height - 10
+        positionSatellite(self)
         if self.lives <= 0 then self.state = "gameover" end
     end
 
@@ -96,10 +133,10 @@ function game.new(width, height)
     function g:fire()
         local p, power, weapon = self.player, self.power[self.weapon], self.weapon
         self.sounds.fire = weapon
-        local function shot(offset, dx, speed, damage, splash)
+        local function shot(offset, dx, speed, damage)
             self.shots[#self.shots + 1] = {
-                x = p.x + offset, y = p.y - 4, w = splash and 5 or 2, h = splash and 5 or 4,
-                vx = dx, vy = -speed, damage = damage, weapon = weapon, splash = splash,
+                x = p.x + offset, y = p.y - 4, w = weapon == 3 and 3 or 2, h = weapon == 3 and 5 or 4,
+                vx = dx, vy = -speed, damage = damage, weapon = weapon, age = 0,
             }
         end
         if weapon == 1 then
@@ -113,8 +150,12 @@ function game.new(width, height)
             for n = -power, power do shot(0, n * 14, 44, 2 + math.floor(power / 2)) end
             self.fireTime = 0.23
         else
-            shot(0, 0, 32, 8 + power * 3, 7 + power * 2)
-            self.fireTime = 0.42
+            if power ~= 2 then shot(0, 0, 38, 8 + power * 2) end
+            if power >= 2 then
+                shot(-3, 0, 38, 8 + power * 2)
+                shot(3, 0, 38, 8 + power * 2)
+            end
+            self.fireTime = 0.45
         end
     end
 
@@ -127,8 +168,10 @@ function game.new(width, height)
         local dx = (controls.right and 1 or 0) - (controls.left and 1 or 0)
         local dy = (controls.down and 1 or 0) - (controls.up and 1 or 0)
         local diagonal = dx ~= 0 and dy ~= 0 and 0.7071 or 1
-        p.x = clamp(p.x + dx * 27 * diagonal * dt, 4, self.width - 3)
-        p.y = clamp(p.y + dy * 27 * diagonal * dt, 10, self.height - 5)
+        local speed = 27 + (self.speedLevel - 1) * 6
+        p.x = clamp(p.x + dx * speed * diagonal * dt, 4, self.width - 3)
+        p.y = clamp(p.y + dy * speed * diagonal * dt, 10, self.height - 5)
+        positionSatellite(self)
         self.fireTime = self.fireTime - dt
         if self.fireTime <= 0 then self:fire() end
 
@@ -195,48 +238,46 @@ function game.new(width, height)
         end
         for i = #self.shots, 1, -1 do
             local s = self.shots[i]
+            if s.weapon == 3 then
+                s.age = s.age + dt
+                guideMissile(self, s, dt)
+            end
             s.x, s.y = s.x + s.vx * dt, s.y + s.vy * dt
-            local target
+            local target, enemyIndex
             if self.boss and hit(s, self.boss) then target = self.boss end
             if not target then
                 for j = #self.enemies, 1, -1 do
-                    if hit(s, self.enemies[j]) then target = self.enemies[j]; break end
+                    if hit(s, self.enemies[j]) then target, enemyIndex = self.enemies[j], j; break end
                 end
             end
             if target then
                 table.remove(self.shots, i)
-                if s.splash then self:explode(s.x, s.y, false) end
-                local function damageTo(entity)
-                    if entity == target then return s.damage end
-                    if s.splash and (entity.x - target.x) ^ 2 + (entity.y - target.y) ^ 2 <= s.splash ^ 2 then
-                        return math.max(1, math.floor(s.damage / 2))
-                    end
-                    return 0
-                end
-                for j = #self.enemies, 1, -1 do
-                    local enemy = self.enemies[j]
-                    enemy.hp = enemy.hp - damageTo(enemy)
-                    if enemy.hp <= 0 then
+                target.hp = target.hp - s.damage
+                if target.hp <= 0 then
+                    if enemyIndex then
                         self.score = self.score + 100 * self.level
                         self.kills = self.kills + 1
                         self.sounds.explosion = true
-                        self:explode(enemy.x, enemy.y, false)
-                        if self.kills % 4 == 0 then self:drop(enemy.x, enemy.y) end
-                        table.remove(self.enemies, j)
+                        self:explode(target.x, target.y, false)
+                        if self.kills % 4 == 0 then self:drop(target.x, target.y) end
+                        table.remove(self.enemies, enemyIndex)
+                    else
+                        self:bossDefeated()
                     end
                 end
-                if self.boss then
-                    self.boss.hp = self.boss.hp - damageTo(self.boss)
-                    if self.boss.hp <= 0 then self:bossDefeated() end
-                end
-            elseif s.y < 4 or s.x < 1 or s.x > self.width then
+            elseif s.y < 4 or s.y > self.height or s.x < 1 or s.x > self.width
+                or (s.weapon == 3 and s.age >= 4.5) then
                 table.remove(self.shots, i)
             end
         end
         for i = #self.bullets, 1, -1 do
             local b = self.bullets[i]
             b.x, b.y = b.x + b.vx * dt, b.y + b.vy * dt
-            if hit(b, p) then
+            if self.satellite and hit(b, self.satellite) then
+                table.remove(self.bullets, i)
+                self:explode(self.satellite.x, self.satellite.y, false)
+                self.sounds.shield = true
+            elseif hit(b, p) then
                 table.remove(self.bullets, i)
                 self:damagePlayer()
             elseif b.y > self.height or b.x < 1 or b.x > self.width then
@@ -251,7 +292,14 @@ function game.new(width, height)
             local item = self.pickups[i]
             item.y = item.y + 8 * dt
             if hit(item, p) then
-                self.power[item.weapon] = math.min(3, self.power[item.weapon] + 1)
+                if item.kind == "speed" then
+                    self.speedLevel = math.min(3, self.speedLevel + 1)
+                elseif item.kind == "module" then
+                    if not self.satellite then self.satellite = { x = p.x, y = p.y, w = 5, h = 5 } end
+                    positionSatellite(self)
+                else
+                    self.power[item.weapon] = math.min(3, self.power[item.weapon] + 1)
+                end
                 self.sounds.pickup = true
                 table.remove(self.pickups, i)
             elseif item.y > self.height then

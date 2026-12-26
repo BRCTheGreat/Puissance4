@@ -56,15 +56,27 @@ que leur dessin.
   - **bleu clair : laser**, rapide et rectiligne, avec davantage de rayons
     parallèles aux niveaux supérieurs ;
   - **orange : tir divergent**, qui couvre une zone de plus en plus large ;
-  - **violet : plasma**, plus lent mais puissant, dont l'explosion endommage
-    aussi les ennemis proches.
+  - **violet : missiles à tête chercheuse**, qui se dirigent vers l'ennemi ou
+    le boss visible le plus proche. Leur nombre et leurs dégâts augmentent
+    avec leur niveau ; sans cible, ils continuent tout droit.
 
 Tous les quatre ennemis détruits, un bonus descend à l'écran ; les boss en
-libèrent aussi. Les couleurs alternent dans cet ordre : bleu clair, orange,
-violet. Chaque bonus améliore **l'arme de sa couleur**, même si une autre est
+libèrent aussi. Les bonus alternent dans cet ordre :
+**bleu clair** (laser), **orange** (tir divergent), **violet** (missiles),
+**jaune** (vitesse) et **rose** (module).
+
+Chaque bonus d'arme améliore **l'arme de sa couleur**, même si une autre est
 sélectionnée. Chaque arme commence au niveau 1 et atteint au maximum le
-niveau 3. L'interface affiche les trois niveaux dans leurs couleurs ; `>`
-indique l'arme active. La barre en haut indique la vie du boss.
+niveau 3. Le bonus jaune augmente la vitesse du vaisseau, elle aussi limitée
+au niveau 3. Le bonus rose ajoute un satellite qui tourne autour du vaisseau
+et intercepte les tirs ennemis, mais pas les collisions avec les vaisseaux.
+Un seul satellite peut être actif ; les bonus roses supplémentaires n'en
+ajoutent pas. Ces améliorations persistent après la perte d'une vie et entre
+les niveaux, jusqu'à la fin de la partie.
+
+L'interface affiche les niveaux des armes dans leurs couleurs ; `>` indique
+l'arme active. En bas, `VIT` indique la vitesse et `MOD ON` la présence du
+satellite. La barre en haut indique la vie du boss.
 
 ## Musique et bruitages
 
