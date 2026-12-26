@@ -15,6 +15,10 @@ silhouettes et aux tirs distincts :
 Les boss de fin sont plus grands et plus résistants que les boss de
 milieu de niveau.
 
+Les tirs ennemis sont des projectiles vert clair à centre blanc, distincts
+des explosions orange et rouges. Leur zone de collision reste plus petite
+que leur dessin.
+
 ## Installation
 
 - CC: Tweaked 1.100 ou plus récent et un ordinateur **avancé** couleur dont

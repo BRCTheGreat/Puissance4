@@ -102,6 +102,7 @@ local shotSprites = {
     sprites.new({ ".1.", "111", ".1." }),
     sprites.new({ ".aaa.", "aaaaa", "aa0aa", "aaaaa", ".aaa." }),
 }
+local enemyShot = sprites.new({ "555", "505", "505", "505", "555" })
 local weaponLabels = { "LAS", "DIV", "PLA" }
 local soundSpecs = {
     { "hit", "snare", 0.8, 4, 0.25 },
@@ -164,15 +165,12 @@ local function run()
             if g.boss then
                 bosses[g.boss.kind]:draw(canvas, g.boss.x - (g.boss.w - 1) / 2, g.boss.y - (g.boss.h - 1) / 2)
             end
-            for _, b in ipairs(g.bullets) do
-                canvas:setPixel(b.x, b.y, "e")
-                canvas:setPixel(b.x, b.y + 1, "1")
-            end
             for _, item in ipairs(g.pickups) do itemSprites[item.weapon]:draw(canvas, item.x - 3, item.y - 3) end
             if g.player.invulnerable <= 0 or math.floor(g.time * 8) % 2 == 0 then
                 ship:draw(canvas, g.player.x - 3, g.player.y - 4)
             end
             particles:draw(canvas)
+            for _, b in ipairs(g.bullets) do enemyShot:draw(canvas, b.x - 1, b.y - 2) end
         end
         canvas:render()
         if g then

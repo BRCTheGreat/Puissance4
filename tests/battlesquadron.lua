@@ -162,6 +162,7 @@ local realOS, realTerm, realPeripheral, realFs, realShell, realKeys, realParalle
     os, term, peripheral, fs, shell, keys, parallel, http
 local previousAudio = package.loaded["Libs.audio"]
 local previousGame = package.loaded["game"]
+local previousEffects = package.loaded["Libs.effects"]
 
 local function simulate(options)
     options = options or {}
@@ -300,6 +301,24 @@ local function simulate(options)
             error("boucle parallele non terminee")
         end,
     }
+    if options.overlap then
+        package.loaded["Libs.effects"] = {
+            emitter = function()
+                return {
+                    clear = function() end,
+                    emit = function() end,
+                    update = function() end,
+                    draw = function(_, canvas)
+                        for y = options.enemyShot.y - 2, options.enemyShot.y + 2 do
+                            for x = options.enemyShot.x - 1, options.enemyShot.x + 1 do
+                                canvas:setPixel(x, y, "e")
+                            end
+                        end
+                    end,
+                }
+            end,
+        }
+    end
     package.loaded["game"] = {
         weaponColors = game.weaponColors,
         new = function(...)
@@ -322,6 +341,11 @@ local function simulate(options)
                 instance:drop(38, 18)
                 instance:drop(64, 18)
             end
+            if options.enemyShot then
+                instance.bullets = { {
+                    x = options.enemyShot.x, y = options.enemyShot.y, vx = 0, vy = 0, w = 3, h = 3,
+                } }
+            end
             local update = instance.update
             instance.update = function(self, dt, movement)
                 s.updates[#s.updates + 1] = dt
@@ -338,6 +362,7 @@ local function simulate(options)
         realOS, realTerm, realPeripheral, realFs, realShell, realKeys, realParallel, realHttp
     package.loaded["Libs.audio"] = previousAudio
     package.loaded["game"] = previousGame
+    package.loaded["Libs.effects"] = previousEffects
     if options.monochrome then
         assert(not ok and tostring(err):find("ordinateur avance", 1, true))
         assert(not s.cleared and not s.monitorAccessed)
@@ -386,6 +411,30 @@ assert(total >= 0.25, "le retard doit etre simule par petits pas")
 local colors = simulate({ pickups = true })
 for i = 1, 3 do
     assert(colors.pickupColors[i] and colors.hudColors[i], "couleur manquante pour l'arme " .. i)
+end
+local function displayed(scene, x, y)
+    local cellX, cellY = math.ceil(x / 2), math.ceil(y / 3)
+    local row = scene.rawRows[cellY]
+    local code = row[1]:byte(cellX)
+    local bit = ((y - 1) % 3) * 2 + (x - 1) % 2
+    local on = code >= 128 and code <= 159 and bit < 5
+        and math.floor((code - 128) / 2 ^ bit) % 2 == 1
+    return row[on and 2 or 3]:sub(cellX, cellX)
+end
+for level = 1, 3 do
+    for dx = 0, 1 do
+        for dy = 0, 2 do
+            local x, y = 32 + dx, 24 + dy
+            local scene = simulate({ level = level, enemyShot = { x = x, y = y }, overlap = true })
+            local visible = 0
+            for py = y - 2, y + 2 do
+                for px = x - 1, x + 1 do
+                    if displayed(scene, px, py) == "5" then visible = visible + 1 end
+                end
+            end
+            assert(visible >= 4, "tir ennemi peu visible au niveau " .. level)
+        end
+    end
 end
 local scenes = {}
 for level = 1, 3 do
