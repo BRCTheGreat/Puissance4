@@ -5,6 +5,7 @@ de moniteurs 4 × 3, avec musique sur haut-parleur.
 
 Des [bibliothèques graphiques et de sprites](Libs/README.md) sont disponibles
 pour créer d'autres jeux et démos CC: Tweaked.
+La [démo des sprites](DEMO/README.md) montre comment les utiliser.
 
 Un prototype pour deux joueurs humains : les pions rouges et jaunes tombent
 dans une grille de 7 colonnes par 6 lignes. La partie s'arrête après une
