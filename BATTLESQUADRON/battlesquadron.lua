@@ -1,5 +1,5 @@
 local args = { ... }
-if #args > 1 then error("Usage : battlesquadron [moniteur]", 0) end
+if #args > 0 then error("Usage : battlesquadron", 0) end
 
 local directory = fs.getDir(shell.getRunningProgram())
 package.path = fs.combine(directory, "?.lua") .. ";"
@@ -12,16 +12,8 @@ local audio = require("Libs.audio")
 local effects = require("Libs.effects")
 local game = require("game")
 
-local monitor
-if args[1] then
-    if not peripheral.hasType(args[1], "monitor") then error("Moniteur introuvable : " .. args[1], 0) end
-    monitor = peripheral.wrap(args[1])
-else
-    monitor = peripheral.find("monitor")
-end
-local screen = monitor or term.current()
-local monitorName = monitor and peripheral.getName(monitor)
-if not screen.isColor() then error("Un ecran avance couleur est necessaire.", 0) end
+local screen = term.current()
+if not screen.isColor() then error("Un ordinateur avance couleur est necessaire.", 0) end
 local speaker = peripheral.find("speaker")
 local musicPath = fs.combine(directory, "music.dfpwm")
 local musicAvailable = speaker and fs.exists(musicPath)
@@ -35,7 +27,6 @@ local soundNotice = not speaker and "SANS HAUT-PARLEUR"
 local oldX, oldY = screen.getCursorPos()
 local oldBlink = screen.getCursorBlink()
 local oldBackground, oldText = screen.getBackgroundColor(), screen.getTextColor()
-local oldScale = monitor and monitor.getTextScale()
 local controls = input.new()
 local particles = effects.emitter({ colors = { "0", "1", "4", "e" }, speed = 16, lifetime = 0.8, maxParticles = 160 })
 
@@ -73,7 +64,6 @@ local itemSprite = sprites.new({ ".444.", "4fff4", "4f0f4", "4fff4", ".444." })
 local function key(code) return "key:" .. tostring(code) end
 
 local function run()
-    if monitor then monitor.setTextScale(0.5) end
     screen.setCursorBlink(false)
     local canvas, width, height, columns, rows, g
     local mode, paused = "title", false
@@ -190,8 +180,7 @@ local function run()
             draw()
             controls:clearFrame()
             timer = os.startTimer(0.05)
-        elseif (name == "monitor_resize" and monitor and value == monitorName)
-            or (name == "term_resize" and not monitor) then
+        elseif name == "term_resize" then
             resize()
             draw()
         end
@@ -208,7 +197,6 @@ end)
 local stopped, stopErr = true, nil
 if musicAvailable then stopped, stopErr = pcall(audio.stop, speaker) end
 local cleaned, cleanupErr = pcall(function()
-    if monitor then monitor.setTextScale(oldScale) end
     screen.setBackgroundColor(oldBackground)
     screen.setTextColor(oldText)
     screen.clear()

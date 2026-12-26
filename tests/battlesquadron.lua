@@ -83,10 +83,10 @@ local previousAudio = package.loaded["Libs.audio"]
 
 local function simulate(options)
     options = options or {}
-    local s = { time = 0, width = options.small and 25 or 30, height = 16, x = 2, y = 3, blink = true,
-        background = 32768, text = 1, scale = 1, frames = 0, titles = {}, timer = 0 }
+    local s = { time = 0, width = options.small and 25 or 51, height = 19, x = 2, y = 3, blink = true,
+        background = 32768, text = 1, frames = 0, titles = {}, timer = 0 }
     local screen = {}
-    function screen.isColor() return true end
+    function screen.isColor() return not options.monochrome end
     function screen.getSize() return s.width, s.height end
     function screen.getCursorPos() return s.x, s.y end
     function screen.setCursorPos(x, y) s.x, s.y = x, y end
@@ -96,8 +96,6 @@ local function simulate(options)
     function screen.setBackgroundColor(v) s.background = v end
     function screen.getTextColor() return s.text end
     function screen.setTextColor(v) s.text = v end
-    function screen.getTextScale() return s.scale end
-    function screen.setTextScale(v) s.scale = v end
     function screen.clear() s.cleared = true end
     function screen.blit(text, fg, bg)
         assert(#text == #fg and #fg == #bg)
@@ -112,7 +110,7 @@ local function simulate(options)
     term = { current = function() return screen end }
     peripheral = {
         find = function(kind)
-            if kind == "monitor" and options.monitor then return screen end
+            if kind == "monitor" then s.monitorAccessed = true; return options.monitor and {} end
             if kind == "speaker" and options.speaker then return speaker end
         end,
         getName = function() return "top" end,
@@ -130,7 +128,7 @@ local function simulate(options)
         { "key", keys.enter }, { "key_up", keys.enter }, { "timer", 1 },
         { "key", keys.p }, { "key_up", keys.p }, { "timer", 2 },
         { "key", keys.p }, { "key_up", keys.p }, { "key", keys.q },
-        { "key_up", keys.q }, { options.monitor and "monitor_resize" or "term_resize", "top" },
+        { "key_up", keys.q }, { "monitor_resize", "top" }, { "term_resize" },
         { "timer", 3 }, { "key", keys.escape },
     }
     os = {
@@ -167,7 +165,7 @@ local function simulate(options)
             end
             while #events > 0 do
                 local ev = table.remove(events, 1)
-                if ev[1] == "monitor_resize" then s.width, s.height = 32, 18 end
+                if ev[1] == "term_resize" then s.width, s.height = 32, 18 end
                 s.time = s.time + 0.05
                 for i, thread in ipairs(threads) do
                     if not filters[i] or filters[i] == ev[1] then
@@ -185,15 +183,20 @@ local function simulate(options)
     os, term, peripheral, fs, shell, keys, parallel, http =
         realOS, realTerm, realPeripheral, realFs, realShell, realKeys, realParallel, realHttp
     package.loaded["Libs.audio"] = previousAudio
+    if options.monochrome then
+        assert(not ok and tostring(err):find("ordinateur avance", 1, true))
+        assert(not s.cleared and not s.monitorAccessed)
+        return s
+    end
     if options.small or options.audioError then
         assert(not ok and tostring(err):find(options.small and "trop petit" or "erreur audio", 1, true))
-        assert(s.cleared and s.scale == 1 and s.x == 2 and s.y == 3 and s.blink)
+        assert(s.cleared and s.x == 2 and s.y == 3 and s.blink and not s.monitorAccessed)
         if options.audioError then assert(s.stopped) end
         return s
     end
     assert(ok, tostring(err))
     assert(s.frames >= 4 and s.titles.title and s.titles.game and s.titles.pause)
-    assert(s.cleared and s.scale == 1 and s.x == 2 and s.y == 3 and s.blink)
+    assert(s.cleared and s.x == 2 and s.y == 3 and s.blink and not s.monitorAccessed)
     return s
 end
 
@@ -209,6 +212,7 @@ local localFirst = simulate({ speaker = true, music = true, stream = true })
 assert(localFirst.audio)
 simulate({ small = true, monitor = true })
 simulate({ speaker = true, music = true, audioError = true, monitor = true })
+simulate({ monochrome = true, monitor = true })
 
 local installer = assert(loadfile("BATTLESQUADRON/install.lua"))
 local function testInstaller(options)
@@ -225,8 +229,8 @@ local function testInstaller(options)
     }
     shell = {
         resolve = function(path) return path end,
-        run = function(path, monitor)
-            assert(path == "BATTLESQUADRON/battlesquadron" and monitor == "top")
+        run = function(path, ...)
+            assert(path == "BATTLESQUADRON/battlesquadron" and select("#", ...) == 0)
             state.ran = true
             return true
         end,
@@ -238,7 +242,7 @@ local function testInstaller(options)
             return { readAll = function() return "contenu" end, close = function() state.closed = state.closed + 1 end }
         end,
     }
-    local ok, err = pcall(installer, "top")
+    local ok, err = pcall(installer)
     fs, shell, http = realFs, realShell, realHttp
     if options.existing then
         assert(not ok and tostring(err):find("existe deja", 1, true))

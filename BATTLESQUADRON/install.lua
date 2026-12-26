@@ -1,5 +1,5 @@
 local args = { ... }
-if #args > 1 then error("Usage : install [moniteur]", 0) end
+if #args > 0 then error("Usage : install", 0) end
 if not http or not http.get then error("L'API HTTP doit etre activee pour installer le jeu.", 0) end
 local destination = shell.resolve("BATTLESQUADRON")
 if fs.exists(destination) then
@@ -41,6 +41,6 @@ for _, file in ipairs(files) do
     handle.close()
 end
 print("Jeu installe dans BATTLESQUADRON. Echap pour quitter.")
-if not shell.run(fs.combine(destination, "battlesquadron"), table.unpack(args)) then
+if not shell.run(fs.combine(destination, "battlesquadron")) then
     error("Impossible de lancer le jeu.", 0)
 end

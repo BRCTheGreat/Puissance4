@@ -7,17 +7,16 @@ clignote : il est temporairement invulnérable.
 
 ## Installation
 
-- CC: Tweaked 1.100 ou plus récent et un ordinateur ou moniteur **avancé**
-  couleur d'au moins 26 × 16 caractères. Un mur de moniteurs plus grand est
-  conseillé. Le moniteur est automatiquement réglé à l'échelle 0,5.
+- CC: Tweaked 1.100 ou plus récent et un ordinateur **avancé** couleur dont
+  l'écran mesure au moins 26 × 16 caractères. Le jeu s'affiche sur l'ordinateur,
+  même si un moniteur est connecté.
 - Avec l'API HTTP activée, installez et lancez depuis la branche `main` :
 
   ```text
   wget run https://raw.githubusercontent.com/BRCTheGreat/Puissance4/main/BATTLESQUADRON/install.lua
   ```
 
-  Ajoutez éventuellement le nom du moniteur après l'URL. L'installateur refuse
-  d'écraser un dossier `BATTLESQUADRON` existant ; après installation, lancez
+  L'installateur refuse d'écraser un dossier `BATTLESQUADRON` existant ; après installation, lancez
   `BATTLESQUADRON/battlesquadron`. Les fichiers doivent d'abord être publiés
   sur `main` pour que cette commande fonctionne.
 - Pour une installation manuelle, copiez le dossier `BATTLESQUADRON` complet ainsi que le dossier `Libs` du
@@ -32,10 +31,7 @@ clignote : il est temporairement invulnérable.
     graphics.lua, sprites.lua, animation.lua, input.lua, ui.lua, audio.lua, effects.lua
   ```
 
-- Lancez `BATTLESQUADRON/battlesquadron`. Le premier moniteur détecté est
-  utilisé, sinon l'écran de l'ordinateur. Pour choisir un moniteur, ajoutez
-  son nom : `BATTLESQUADRON/battlesquadron top`. Le clavier de l'ordinateur
-  commande aussi le jeu affiché sur un moniteur.
+- Lancez `BATTLESQUADRON/battlesquadron` sur l'ordinateur avancé.
 
 ## Commandes
 
